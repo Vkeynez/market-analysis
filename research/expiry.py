@@ -47,5 +47,14 @@ if __name__ == '__main__':
         for lo, hi in [(1, 3), (3, 6), (6, 12), (12, 25), (25, 60), (60, 150)]:
             b = g[(g.OpnPric >= lo) & (g.OpnPric < hi)]
             if len(b) > 40: res[f'{s} bought at open, Rs {lo}-{hi}'] = dict(days=int(b.day.nunique()), **summarize(b, 'OpnPric', 'intr', 'HghPric'))
+    # The rating for the hero/zero rule: NIFTY options bought at Rs 5-20, held to expiry.
+    b = e[(e.TckrSymb == 'NIFTY') & (e.OpnPric >= 5) & (e.OpnPric < 20)].copy()
+    b['ret'] = b.intr / b.OpnPric * (1 - 0.0065) - 1; b['x'] = b.HghPric / b.OpnPric
+    def row(q):
+        g = q.groupby('day').ret.mean()
+        return dict(trades=len(q), win=(q.ret > 0).mean(), avg=q.ret.mean(), edge=q.ret.mean(), pf=q.ret[q.ret > 0].sum() / -q.ret[q.ret < 0].sum(), t=g.mean() / (g.std() / len(g) ** .5))
+    days = sorted(b.day.unique()); cut = days[len(days) // 2]
+    res['hero'] = dict(id='hero:cheap', grade='D' if row(b)['edge'] < 0 else 'C', **{'from': days[0], 'to': days[-1]}, days=len(days), **row(b), first=row(b[b.day < cut]), second=row(b[b.day >= cut]),
+                       odds=dict(worthless=(b.intr < .05 * b.OpnPric).mean(), x3=(b.x >= 3).mean(), x5=(b.x >= 5).mean()))
     json.dump(res, open(f'{d}/expiry.json', 'w'), indent=1, default=float)
     for k, v in res.items(): print(k, v)

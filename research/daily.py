@@ -3,7 +3,7 @@
 Signals use data up to the close; entry is the next open. Costs are charged on
 every trade. "Edge" is the trade's return minus what the average share in the
 same universe made over the same days, so a rising market is not mistaken for skill.
-Usage: python research/daily.py <data folder>
+Usage: python research/daily.py <data folder> swing|long
 """
 import json, sys
 import numpy as np, pandas as pd
@@ -131,7 +131,6 @@ def long_term(d):
     s200 = C.rolling(200, min_periods=200).mean().loc[lm]; hi = P['high'].rolling(250, min_periods=200).max().loc[lm]
     m12, m6 = M.shift(1) / M.shift(12) - 1, M.shift(1) / M.shift(6) - 1
     z = lambda x: x.where(uni).sub(x.where(uni).mean(axis=1), axis=0).div(x.where(uni).std(axis=1), axis=0)
-    breadth = (M > s200).where(uni).sum(axis=1) / uni.sum(axis=1)
     score = {'All 200 shares (baseline)': None, 'Momentum 12-1': m12, 'Momentum, risk adjusted': z(m12 / vol) + z(m6 / vol),
              'Near 52-week high': M / hi, 'Low volatility': -vol, 'Momentum + low volatility': z(m12 / vol) + z(-vol), 'Losers (reversal)': -m12}
     fwd = (M.shift(-1) / M - 1).clip(-.6, 1.5); out = []
@@ -153,8 +152,10 @@ def long_term(d):
     return out
 
 if __name__ == '__main__':
-    d = sys.argv[1]
-    a, b = swing(d), long_term(d)
-    json.dump({'swing': a, 'long': b}, open(f'{d}/daily.json', 'w'), indent=1)
-    for r in a: print(f"{r['setup'][:38]:38} {r['hold']:3} {r['target'] or '-':>2}", *[('%6d %5.1f%% %6.2f%% %6.3fR pf%5.2f edge%6.2f t%5.2f |' % tuple(x.values())) if x else 'too few |' for x in (r['train'], r['test'])])
-    for r in b: print(f"{r['name'][:30]:30} {str(r['trend_filter']):5}", r['all'], r['train'], r['test'], r['turnover'])
+    d, part = sys.argv[1:3]
+    rows = {'swing': swing, 'long': long_term}[part](d)
+    json.dump(rows, open(f'{d}/{part}.json', 'w'), indent=1)
+    if part == 'swing':
+        for r in rows: print(f"{r['setup'][:38]:38} {r['hold']:3} {r['target'] or '-':>2}", *[('%6d %5.1f%% %6.2f%% %6.3fR pf%5.2f edge%6.2f t%5.2f |' % tuple(x.values())) if x else 'too few |' for x in (r['train'], r['test'])])
+    else:
+        for r in rows: print(f"{r['name'][:30]:30} {str(r['trend_filter']):5}", r['all'], r['train'], r['test'], r['turnover'])

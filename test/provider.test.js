@@ -21,7 +21,7 @@ test('the extra latest-day bar is dropped from weekly and monthly charts', () =>
 });
 
 test('constituents and news parse; unsafe links are dropped', () => {
-  assert.deepEqual(parseConstituents('h\nMahindra & Mahindra Ltd.,Auto,M&M,EQ,X\n'), [{ symbol: 'M&M.NS', name: 'Mahindra & Mahindra', sector: 'Auto' }]);
+  assert.deepEqual(parseConstituents('h\nMahindra & Mahindra Ltd.,Auto,M&M,EQ,X\n'), [{ symbol: 'M&M.NS', name: 'Mahindra & Mahindra', sector: 'Auto', isin: 'X' }]);
   const item = (l) => `<item><title><![CDATA[A &amp; B]]></title><link>${l}</link><pubDate>Wed, 23 Dec 2026 21:52:09 +0530</pubDate></item>`;
   const n = parseRss(item('https://x.in/a') + item('javascript:alert(1)'));
   assert.equal(n.length, 1);

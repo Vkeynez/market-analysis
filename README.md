@@ -8,12 +8,20 @@ npm start        # http://127.0.0.1:3000
 npm test
 ```
 
-Needs Node 20 or later. No API key. `PORT` changes the port. `HOST=0.0.0.0` lets other
+Needs Node 20 or later. No API key needed. `PORT` changes the port. `HOST=0.0.0.0` lets other
 devices open the page, and then `APP_PASSWORD` (10 or more characters) is required.
 
 ## What is on the page
 
 - **Market strip:** NIFTY 50, SENSEX, BANK NIFTY, India VIX, USD/INR, Brent.
+- **Trading calls:** intraday shares, index options, expiry-day hero/zero, swing and
+  long term, each with entry, stop, target and its backtest rating.
+- **Paper-trading agent:** trades ₹5,00,000 of practice money on calls that meet your
+  settings. It cannot place real orders.
+- **Backtest agent and ratings:** every setup rated A to D after costs, and re-tested on the
+  latest three months after each market day.
+- **Option chain and big money:** open interest levels, put/call ratio, max pain, FII/DII
+  flows and futures build-up.
 - **Any NSE or BSE share:** search, a watchlist saved in the browser, candles from
   one day to ten years with volume, RSI, moving averages (6M, 1Y) and VWAP (1D, 5D).
 - **Trading:** six trend checks, pivot levels, ATR and a position size calculator.
@@ -23,13 +31,48 @@ devices open the page, and then `APP_PASSWORD` (10 or more characters) is requir
 The checks and their limits are in `lib/analysis.js`. They describe the numbers;
 they are not advice to buy or sell.
 
+## Trading calls and ratings
+
+`lib/setups.js` holds every rule once. The live calls, the backtests and the paper agent all
+use it, so a rating describes exactly the rule shown on the page.
+
+| Rating | Meaning |
+|---|---|
+| A | Made money after costs in both halves of the test, and unlikely to be luck |
+| B | Made money in both halves, but it could be luck |
+| C | Mixed or close to zero |
+| D | Lost money after costs. Hidden unless you ask to see them |
+
+No setup is rated A. Every intraday share setup is rated D. Limits to know:
+
+- Option results use modelled prices (Black-Scholes with India VIX), because past option
+  prices by the minute are not public.
+- About 70 setups were tested, so some B and C ratings will be chance.
+- Hero/zero covers NIFTY expiries only. SENSEX (BSE) has no free option chain.
+- The agent stops at a 2% loss in a day, holds at most 10 trades, and opens no day trade after 14:45.
+
+`node research/replay.mjs <data folder>` runs past days through the live engine and agent.
+
+| Setting | Effect |
+|---|---|
+| `DATABASE_URL` | Keeps the paper account in Postgres (Neon). Otherwise `data/state.json` |
+| `ANTHROPIC_API_KEY` | Claude picks which calls to take and gives reasons (paid, at most 40 requests a day) |
+| `KITE_CLI` | Path to Zerodha's `kite` program, for live prices. Run `kite auth login` first, each morning |
+
+Use `KITE_CLI` only on your own computer: its sign-in can place real orders and must not
+sit on a hosted server. This app only ever runs `kite market quote`. It has not been
+tested against a real Kite account yet.
+
 ## Where prices come from
 
 Yahoo Finance's unofficial endpoints, suitable for personal use. **NSE and BSE prices
 are 15 minutes delayed**, and the endpoints can change or refuse requests without
 notice. The page refreshes every 10 seconds in market hours and every minute otherwise.
 
-All of this is in `lib/provider.js`. For live prices, write a module with the same
+Day calls use Upstox's public five-minute candles; option chains and flows come from NSE
+(`lib/feeds.js`).
+
+All of the Yahoo part is in `lib/provider.js`. For live prices, write a module with the same
 exports on top of a broker API (Upstox, Zerodha Kite, Angel One) and import it in
 `server.js`.
 
@@ -39,12 +82,14 @@ Known gap: Yahoo sometimes lacks a day's candle for an index (NIFTY 50 on
 ## Hosting on Render
 
 `render.yaml` describes a free web service in Singapore. In Render choose **New, Blueprint**,
-pick this repository, and type a password for `APP_PASSWORD` when asked.
+pick this repository, and type a password for `APP_PASSWORD` when asked. For
+`DATABASE_URL`, paste the connection string of a new Neon database.
 
 Render's 750 free hours a month are shared by every free service in a workspace, and all
 of them stop when the hours run out. Do not add a keep-awake ping to this app in a
 workspace that already runs an always-on service. The free service sleeps after 15
 minutes without visitors and takes about a minute to wake.
+The agents stop while it sleeps, so keep the page open while the paper agent has day trades.
 
 Keep it private: the price sources are for personal use.
 
@@ -57,5 +102,10 @@ Keep it private: the price sources are for personal use.
 | `lib/hub.js` | Polls quotes once for all open pages |
 | `lib/auth.js` | Password login for a hosted copy |
 | `lib/analysis.js` | Indicators, checks, position size |
+| `lib/setups.js` | Every trading rule |
+| `lib/engine.js`, `lib/feeds.js` | Live calls and their data |
+| `lib/backtest.js`, `lib/checker.js` | Backtests and the backtest agent |
+| `lib/paper.js`, `lib/agent.js` | Paper account and its agent |
+| `data/ratings.json` | Backtest results, written by `research/ratings.mjs` |
 | `public/` | The page |
 | `data/nifty50.csv` | Fallback index list, used if NSE's current one cannot be fetched |

@@ -18,3 +18,7 @@ services:
         value: 0.0.0.0
       - key: APP_PASSWORD
         sync: false # choose one of 10 or more characters when Render asks
+      - key: DATABASE_URL
+        sync: false # Neon connection string; without it the paper account is lost at every restart
+      - key: ANTHROPIC_API_KEY
+        sync: false # optional: Claude then chooses the paper trades

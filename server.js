@@ -5,6 +5,14 @@ import { fileURLToPath } from 'node:url';
 import * as provider from './lib/provider.js';
 import { QuoteHub } from './lib/hub.js';
 import { createAuth, loginPage } from './lib/auth.js';
+import { Engine } from './lib/engine.js';
+import { Paper } from './lib/paper.js';
+import { Agent } from './lib/agent.js';
+import { Checker } from './lib/checker.js';
+import { openStore } from './lib/store.js';
+import { ALL_SETUPS } from './lib/setups.js';
+import { CONTEXT_IDEAS } from './lib/playbook.js';
+import { kiteQuotes, withKite } from './lib/kite.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -19,11 +27,35 @@ const auth = PASSWORD ? createAuth(PASSWORD, { secure: Boolean(process.env.RENDE
 const SYMBOL = /^[A-Z0-9^&=._-]{1,30}$/;
 const MAX_SYMBOLS = 60;
 
-const constituents = await provider.nifty50();
+const constituents = await provider.indexList(50);
+// With KITE_CLI set, prices come live from the Zerodha account signed in on this computer.
+let kiteDown = 0;
+async function quotes(symbols) {
+  const list = await provider.quotes(symbols);
+  if (!process.env.KITE_CLI || kiteDown > Date.now()) return list;
+  try { return withKite(list, await kiteQuotes(symbols)); }
+  catch (e) { kiteDown = Date.now() + 60_000; console.error('Kite:', e.message); return list; }
+}
 const hub = new QuoteHub({
-  fetchQuotes: provider.quotes,
+  fetchQuotes: quotes,
   baseSymbols: [...provider.INDICES, ...provider.SECTORS, ...constituents].map((s) => s.symbol),
 });
+
+// ---- trading calls, paper account and the two agents ----
+const store = await openStore();
+const ratings = JSON.parse(await readFile(join(ROOT, 'data/ratings.json'), 'utf8'));
+const engine = new Engine({ shares: constituents, universe: await provider.indexList(200), ratings });
+const paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)])).map((q) => [q.symbol, q.price])) });
+const agent = await Agent.create({ engine, paper, ratings });
+const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
+engine.start();
+(async function work() {
+  engine.keepOn = paper.s.settings.on || paper.s.positions.length > 0;
+  await agent.run().catch((e) => console.error('Agent:', e.message));
+  if (checker.due()) checker.run();
+  setTimeout(work, 10_000);
+})();
+const paperView = () => ({ ...paper.view(), mode: agent.mode });
 
 // Shares one upstream request between callers and keeps the answer for ttl.
 const cache = new Map();
@@ -39,6 +71,7 @@ function cached(key, ttlMs, load) {
 }
 
 class BadRequest extends Error {}
+class Refused extends Error {}
 function symbolParam(url) {
   const s = url.searchParams.get('symbol') ?? '';
   if (!SYMBOL.test(s)) throw new BadRequest('Unknown symbol');
@@ -64,6 +97,20 @@ const api = {
     return q ? cached(`search ${q}`, 60 * MIN, () => provider.search(q)) : [];
   },
   '/api/news': () => cached('news', 5 * MIN, provider.news),
+  '/api/calls': async () => { engine.watch(); return engine.snapshot(); },
+  '/api/paper': async () => paperView(),
+  '/api/ratings': async () => ({ setups: ALL_SETUPS.map(({ rule, score, ...s }) => ({ ...s, rating: ratings.setups[s.id] ?? null })), hero: ratings.setups['hero:cheap'], ideas: CONTEXT_IDEAS, check: checker.view(), record: paper.record() }),
+};
+const done = (r) => { if (r?.ok === false) throw new Refused(r.error); return paperView(); };
+const actions = {
+  '/api/paper/settings': async (b) => done(await paper.settings(b)),
+  '/api/paper/trade': async (b) => {
+    const call = engine.list().find((c) => c.id === b.call);
+    return done(call ? await paper.open(call, { by: 'you', reason: 'You chose this call' }) : { ok: false, error: 'This call is no longer on the list.' });
+  },
+  '/api/paper/close': async (b) => done(await paper.closeNow(String(b.id))),
+  '/api/paper/reset': async () => done(await paper.reset()),
+  '/api/ratings/check': async () => { checker.run(); return checker.view(); },
 };
 
 function stream(url, req, res) {
@@ -99,12 +146,16 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
-async function login(req, res) {
+async function readBody(req) {
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 1000) { res.writeHead(413).end(); return; }
+    if (body.length > 1000) throw new BadRequest('Too much data');
   }
+  return body;
+}
+async function login(req, res) {
+  const body = await readBody(req);
   const { result, cookie } = auth.login(new URLSearchParams(body).get('password') ?? '');
   if (result === 'ok') { res.writeHead(303, { Location: '/', 'Set-Cookie': cookie }).end(); return; }
   sendLogin(res, result === 'wait' ? 429 : 401, result === 'wait' ? 'Too many attempts. Try again in 15 minutes.' : 'That password is not right.');
@@ -124,12 +175,22 @@ createServer(async (req, res) => {
       if (path === '/login' && req.method === 'POST') return await login(req, res);
       if (!auth.allowed(req.headers.cookie)) return path.startsWith('/api/') ? sendJson(res, 401, { error: 'Sign in again.' }) : sendLogin(res, 200);
     }
-    if (req.method !== 'GET') return sendJson(res, 405, { error: 'Only GET is supported' });
+    if (req.method === 'POST' && Object.hasOwn(actions, path)) {
+      // Browsers cannot send JSON to another site without asking first, so this
+      // stops other websites from using the account.
+      if (!/^application\/json/.test(req.headers['content-type'] ?? '')) throw new BadRequest('Expected JSON');
+      let body;
+      try { body = JSON.parse(await readBody(req)); } catch (e) { throw e instanceof BadRequest ? e : new BadRequest('Not valid JSON'); }
+      if (!body || typeof body !== 'object') throw new BadRequest('Expected an object');
+      return sendJson(res, 200, await actions[path](body));
+    }
+    if (req.method !== 'GET') return sendJson(res, 405, { error: 'Not supported' });
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/stream') return stream(url, req, res);
     if (Object.hasOwn(api, url.pathname)) return sendJson(res, 200, await api[url.pathname](url));
     await serveStatic(decodeURIComponent(url.pathname), res);
   } catch (e) {
+    if (e instanceof Refused) return sendJson(res, 409, { error: e.message });
     if (e instanceof BadRequest || e instanceof URIError) return sendJson(res, 400, { error: e.message });
     console.error(req.url, e.message);
     sendJson(res, 502, { error: 'The data source did not answer. Try again in a minute.' });

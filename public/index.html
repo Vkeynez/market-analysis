@@ -21,6 +21,28 @@
 
 <section id="indices" aria-label="Market overview"></section>
 
+<section id="calls" aria-labelledby="calls-h">
+  <div class="bar">
+    <div><h2 id="calls-h">Trading calls</h2><p id="calls-when" class="note">Loading prices…</p></div>
+    <label class="switch"><input id="show-lost" type="checkbox"> Show calls that lost in testing</label>
+  </div>
+  <div id="call-list"></div>
+</section>
+
+<div id="desk">
+  <section id="agent" aria-labelledby="agent-h">
+    <div class="bar"><h2 id="agent-h">Paper-trading agent</h2><button id="agent-on" type="button" class="act" aria-pressed="false">Turn on</button></div>
+    <div id="agent-body"></div>
+  </section>
+  <section id="signals" aria-labelledby="signals-h"><h2 id="signals-h">Option chain and big money</h2><div id="signals-body"></div></section>
+</div>
+
+<section id="ratings" aria-labelledby="ratings-h">
+  <div class="bar"><div><h2 id="ratings-h">Backtest ratings</h2><p id="ratings-when" class="note"></p></div><div id="rating-kinds" class="seg" role="group" aria-label="Type of setup"></div></div>
+  <div class="scroll" tabindex="0" role="region" aria-label="Backtest ratings"><table class="grid"><thead id="rating-head"></thead><tbody id="rating-rows"></tbody></table></div>
+  <div id="rating-key" class="note"></div>
+</section>
+
 <main>
   <section id="watch" aria-labelledby="watch-h">
     <h2 id="watch-h">Watchlist</h2>
@@ -74,8 +96,9 @@
     <section aria-labelledby="news-h"><h2 id="news-h">Market news</h2><ul id="news"></ul><p class="note">Headlines from Business Standard</p></section>
   </div>
 </div>
-<footer>For information only, not investment advice. Prices come from Yahoo Finance and are delayed; check your broker before placing an order.</footer>
+<footer>For your own study, not investment advice. The paper account uses no real money and cannot place real orders. Prices come from Yahoo Finance, Upstox and NSE and can be late: check your broker before you act.</footer>
 <script src="/vendor/charts/lightweight-charts.standalone.production.js"></script>
 <script type="module" src="/app.js"></script>
+<script type="module" src="/calls.js"></script>
 </body>
 </html>

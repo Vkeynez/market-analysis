@@ -1,0 +1,165 @@
+// Trading calls, the paper-trading agent and the backtest ratings.
+import { $, el, get, post, num, signed, pct, tone, isoDay, code, store, pairs, fill } from '/dom.js';
+
+const rs = (v, d = 2) => (v == null ? '–' : `₹${num(v, d)}`);
+const money = (v) => (v == null ? '–' : `${v < 0 ? '−' : v > 0 ? '+' : ''}₹${num(Math.abs(v), 0)}`);
+const share = (v, d = 0) => (v == null ? '–' : `${num(v * 100, d)}%`);
+const time = (ms) => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
+const GRADES = { A: 'made money in both halves of the test, and unlikely to be luck', B: 'made money in both halves, but it could be luck', C: 'mixed or close to zero', D: 'lost money after costs', '-': 'too few trades to say' };
+const chip = (g) => el('span', { class: `chip g${g === '-' ? 'x' : g}`, title: `Backtest: ${GRADES[g]}` }, g === '-' ? 'Not rated' : `Rated ${g}`);
+const STATUS = { open: 'Open', new: 'New: buy at the next open', target: 'Hit target', stop: 'Hit stop', time: 'Closed on time' };
+const SECTIONS = [
+  ['intraday', 'Intraday shares', 'NIFTY 50 shares, closed by 15:10 the same day.'],
+  ['options', 'Index options', 'NIFTY and BANK NIFTY direction, using an at-the-money option with at least three days left.'],
+  ['hero', 'Expiry day: hero or zero', 'Cheap NIFTY options on expiry day.'],
+  ['swing', 'Swing trades', 'NIFTY 200 shares, held for up to 20 trading days.'],
+  ['long', 'Long term', ''],
+];
+const SHOWN = 6;
+let calls, paper, ratings, showLost = store.get('showLost', false), ratingKind = 'all';
+const expanded = new Set(), busy = new Set();
+let message = null;
+
+async function act(key, path, data) {
+  if (busy.has(key)) return;
+  busy.add(key); message = null; draw();
+  try { const r = await post(path, data); if (r.settings) paper = r; }
+  catch (e) { message = { key, text: e.message }; }
+  busy.delete(key); draw();
+}
+const said = (key) => message?.key === key && el('p', { class: 'say', role: 'alert' }, message.text);
+const lost = (c) => c.grade === 'D' || c.grade === '-';
+const optionName = (o) => `${num(o.strike, 0)} ${o.type === 'CE' ? 'call' : 'put'}, ${isoDay(o.expiry)}`;
+
+function card(c) {
+  const o = c.option, held = paper?.positions.some((p) => p.callId === c.id), over = !['open', 'new'].includes(c.status);
+  const canTrade = !over && calls.session.state === 'open' && calls.current?.live;
+  const rows = o
+    ? over && c.kind !== 'hero' ? [['Index entry', num(c.entry)], ['Index stop', num(c.stop)], ['Index target', num(c.target)]]
+      : [['Option price', o.bid && o.ask ? `${rs(o.bid)} to ${rs(o.ask)}` : rs(o.last)], ...(c.kind === 'hero' ? [['Sell half or more at', rs(c.target)], ['Can lose', `${rs(o.ask * o.lot, 0)} a lot, all of it`]]
+      : [['Index entry', num(c.entry)], ['Index stop', `${num(c.stop)}${o.stop ? ` (option about ${rs(o.stop)})` : ''}`], ['Index target', `${num(c.target)}${o.target ? ` (option about ${rs(o.target)})` : ''}`], ['Lot', `${o.lot}, about ${rs((o.ask ?? o.last) * o.lot, 0)}`]])]
+    : [['Entry', rs(c.entry)], ['Stop', rs(c.stop)], ['Target', rs(c.target)], ['Last price', rs(c.last)]];
+  const when = c.kind === 'swing' ? `Signal on ${isoDay(c.date)}` : `${c.time}${c.exitTime ? ` to ${c.exitTime}` : ''}`;
+  return el('li', { class: `call${over ? ' over' : ''}` },
+    el('div', { class: 'top' }, el('div', {}, c.symbol.endsWith('.NS') ? el('button', { class: 'name', type: 'button', 'data-key': `n${c.id}`, onclick: () => document.dispatchEvent(new CustomEvent('open-share', { detail: c.symbol })) }, c.name) : el('b', { class: 'name' }, c.name),
+      el('p', {}, el('b', { class: c.side > 0 ? 'up' : 'down' }, c.sideName), o ? ` ${optionName(o)}` : '')), chip(c.grade)),
+    pairs(rows),
+    el('p', { class: 'note' }, `${c.setup}. ${c.how}`),
+    el('div', { class: 'foot' }, el('span', {}, `${when} · `, el('b', { class: over ? tone(c.r) : '' }, STATUS[c.status]), c.r != null && c.status !== 'new' ? el('span', { class: tone(c.r) }, ` ${signed(c.r, 1)} × risk`) : ''),
+      held ? el('b', {}, 'In paper account') : canTrade ? el('button', { type: 'button', class: 'act', 'data-key': `t${c.id}`, disabled: busy.has(c.id), onclick: () => act(c.id, '/api/paper/trade', { call: c.id }) }, 'Paper trade') : ''),
+    said(c.id));
+}
+
+function group(id, title, sub) {
+  const x = calls.calls[id];
+  if (id === 'long') return longGroup(title, x);
+  const all = id === 'hero' ? x.calls : x, bad = all.filter(lost).length, list = id === 'hero' || showLost ? all : all.filter((c) => !lost(c));
+  const shown = expanded.has(id) ? list : list.slice(0, SHOWN);
+  let empty = id === 'hero' ? x.note : `No call right now.${bad ? ` ${bad} ${bad === 1 ? 'signal is' : 'signals are'} hidden because ${bad === 1 ? 'its setup' : 'their setups'} lost money in testing.` : ''}`;
+  if (id !== 'hero' && !calls.updated) empty = 'Loading prices…';
+  if (id === 'hero' && x.nextExpiry) empty += ` The next is on ${isoDay(x.nextExpiry)}.`;
+  const odds = id === 'hero' && x.odds && `In testing, ${share(x.odds.worthless)} of NIFTY options bought at ₹5–20 on expiry morning ended worthless; ${share(x.odds.x5)} touched five times their price at some point. Buying all of them lost ${share(-calls.heroAvg)} on average.`;
+  return el('section', { class: 'group' }, el('h3', {}, title, list.length ? el('span', { class: 'dim' }, ` ${list.length}`) : ''), el('p', { class: 'note' }, sub),
+    odds && el('p', { class: 'note' }, odds),
+    list.length ? el('ul', { class: 'cards' }, shown.map(card)) : el('p', { class: 'empty' }, empty),
+    list.length > SHOWN && el('button', { type: 'button', class: 'more', 'data-key': `m${id}`, onclick: () => { expanded.has(id) ? expanded.delete(id) : expanded.add(id); draw(); } }, expanded.has(id) ? 'Show fewer' : `Show all ${list.length}`));
+}
+function longGroup(title, x) {
+  if (!x) return el('section', { class: 'group' }, el('h3', {}, title), el('p', { class: 'empty' }, calls.problems['Daily prices'] ? 'Daily prices could not be loaded. Trying again.' : 'Loading a year of prices…'));
+  const r = ratings?.setups.find((s) => s.id === x.setupId)?.rating;
+  return el('section', { class: 'group' }, el('h3', {}, title, ' ', chip(x.grade)), el('p', { class: 'note' }, `${x.how} Hold all ${x.count} in equal amounts, not a few picks. List of ${isoDay(x.asOf)}.`),
+    r && el('p', { class: 'note' }, `In testing (${isoDay(r.from, true)} to ${isoDay(r.to, true)}) this made ${share(r.yearly)} a year against ${share(r.market)} for the average share, but fell ${share(-r.worstFall)} at its worst.`),
+    el('ol', { class: 'picks' }, x.rows.map((c) => el('li', {}, el('button', { type: 'button', 'data-key': c.id, onclick: () => document.dispatchEvent(new CustomEvent('open-share', { detail: c.symbol })) }, c.name), el('span', {}, rs(c.last)), el('span', { class: tone(c.yearReturn), title: 'Rise over the 11 months used for the ranking' }, pct(c.yearReturn * 100, 0))))));
+}
+
+function drawCalls() {
+  if (!calls) return;
+  const { session: s, current: cur, problems } = calls, bad = Object.keys(problems);
+  const day = cur && isoDay(cur.date), stale = cur?.live && cur.ageMin > 10;
+  $('calls-when').textContent = [!cur ? 'Loading prices…' : cur.live ? `Live: prices up to ${hhmm(cur)}${stale ? `, which is ${Math.round(cur.ageMin)} minutes behind` : ''}.` : `The market is closed. Day calls below are from ${day}.`, bad.length ? `Not loaded: ${bad.join(', ').toLowerCase()}.` : ''].join(' ');
+  $('show-lost').checked = showLost;
+  fill($('call-list'), SECTIONS.map(([id, t, sub]) => group(id, t, sub)));
+}
+const hhmm = (cur) => { const m = 555 + cur.bars * 5; const now = new Date(calls.now + 19800e3); const n = Math.min(m, now.getUTCHours() * 60 + now.getUTCMinutes()); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
+
+const KINDS = { intraday: 'Intraday', options: 'Options', hero: 'Hero/zero', swing: 'Swing', long: 'Long term' };
+function drawAgent() {
+  if (!paper) return;
+  const s = paper.settings, set = (x) => act('settings', '/api/paper/settings', x);
+  const on = $('agent-on'); on.textContent = s.on ? 'Turn off' : 'Turn on'; on.setAttribute('aria-pressed', s.on); on.disabled = busy.has('settings');
+  const total = paper.equity - paper.start;
+  const who = paper.mode === 'claude' ? 'Claude decides which calls to take and gives its reason.' : 'It takes every call that meets your settings. Add an Anthropic API key on the server to have Claude choose.';
+  fill($('agent-body'), [
+    el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who}`),
+    pairs([['Account value', rs(paper.equity, 0)], ['Since ' + isoDay(paper.since), el('span', { class: tone(total) }, `${money(total)} (${pct((total / paper.start) * 100)})`)], ['Today', el('span', { class: tone(paper.today) }, money(paper.today))], ['Finished trades', paper.closedCount ? `${paper.closedCount}, ${paper.wins} made money` : 'None yet']], 'kv two'),
+    el('div', { class: 'set' }, el('fieldset', {}, el('legend', {}, 'Trades'), Object.entries(KINDS).map(([k, t]) => el('label', {}, el('input', { type: 'checkbox', checked: s.kinds.includes(k), 'data-key': `k${k}`, onchange: (e) => set({ kinds: e.target.checked ? [...s.kinds, k] : s.kinds.filter((x) => x !== k) }) }), ` ${t}`))),
+      el('label', {}, 'Lowest rating to trade', el('select', { 'data-key': 'grade', onchange: (e) => set({ minGrade: e.target.value }) }, ['A', 'B', 'C', 'D'].map((g) => el('option', { value: g, selected: g === s.minGrade }, g === 'D' ? 'D (lost in testing)' : g)))),
+      el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`))))),
+    said('settings'),
+    el('h3', {}, 'Open trades'),
+    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${num(p.qty, 0)} at ${rs(p.entry)}, now ${rs(p.last)}. ${p.reason}`), said(p.id)), el('b', { class: tone(p.pnl) }, money(p.pnl)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
+    el('h3', {}, 'What it did'),
+    paper.log.length ? el('ul', { class: 'log' }, paper.log.slice(0, expanded.has('log') ? 40 : 6).map((l) => el('li', {}, el('span', { class: 'dim' }, `${new Date(l.time).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}, ${time(l.time)}`), el('div', {}, l.text, l.reason && el('p', { class: 'note' }, l.reason))))) : el('p', { class: 'empty' }, 'Nothing yet.'),
+    paper.log.length > 6 && el('button', { type: 'button', class: 'more', 'data-key': 'mlog', onclick: () => { expanded.has('log') ? expanded.delete('log') : expanded.add('log'); drawAgent(); } }, expanded.has('log') ? 'Show less' : 'Show more'),
+    el('button', { type: 'button', class: 'more', 'data-key': 'reset', onclick: () => confirm('Start the paper account again? This erases its trades and history.') && act('settings', '/api/paper/reset') }, 'Start the account again'),
+  ]);
+}
+
+function drawSignals() {
+  if (!calls) return;
+  const k = calls.context, out = [];
+  for (const id of ['NIFTY', 'BANKNIFTY']) {
+    const x = k[id], c = x?.chain;
+    if (!x) continue;
+    const SWEEP = { none: 'Inside yesterday’s range', high: 'Went above yesterday’s high', low: 'Went below yesterday’s low', both: 'Went past both ends of yesterday' };
+    out.push(el('h3', {}, x.name), pairs([
+      ...(c ? [['Expected range to ' + isoDay(c.expiry), c.straddle ? `${num(x.last - c.straddle, 0)} to ${num(x.last + c.straddle, 0)}` : '–'], ['Most call open interest above', num(c.callWall, 0)], ['Most put open interest below', num(c.putWall, 0)], ['Put/call ratio', num(c.pcr)], ['Max pain', num(c.maxPain, 0)]] : [['Option chain', 'Not loaded']]),
+      ["Yesterday's high and low", `${num(x.pdh, 0)} and ${num(x.pdl, 0)}`], ['Liquidity', SWEEP[x.sweep]]]));
+  }
+  if (k.flows) out.push(el('h3', {}, `Institutions, ${isoDay(k.flows.date)}`), pairs([['Foreign (FII), net', `${signed(k.flows.fii, 0)} cr`, ''], ['Domestic (DII), net', `${signed(k.flows.dii, 0)} cr`], ...(k.participants ? [['FII index futures that are long', share(k.participants.fii)], ['Individuals’ index futures that are long', share(k.participants.client)]] : [])]));
+  if (k.buildUp) {
+    const line = (t, list) => [t, list.length ? list.map((x) => `${x.symbol} ${pct(x.price * 100, 1)}`).join(', ') : 'None'];
+    out.push(el('h3', {}, `Share futures, ${isoDay(k.buildUp.date)}`), pairs([line('Price up, open interest up', k.buildUp.longBuild), line('Price down, open interest up', k.buildUp.shortBuild), line('Price up, open interest down', k.buildUp.shortCover), line('Price down, open interest down', k.buildUp.longUnwind)], 'kv wide'));
+  }
+  if (ratings) out.push(el('details', {}, el('summary', {}, 'Do these predict anything?'), el('ul', { class: 'ideas' }, ratings.ideas.map((i) => el('li', {}, el('b', {}, i.name), el('p', { class: 'note' }, `${i.found} ${i.use}`))))));
+  fill($('signals-body'), out.length ? out : [el('p', { class: 'empty' }, 'Loading…')]);
+}
+
+function drawRatings() {
+  if (!ratings) return;
+  const kinds = [['all', 'All'], ...Object.entries(KINDS)], hero = { id: 'hero:cheap', kind: 'hero', name: 'Cheap NIFTY option on expiry morning', concept: 'Expiry', sideName: 'Buy', rating: ratings.hero };
+  fill($('rating-kinds'), kinds.map(([k, t]) => el('button', { type: 'button', 'data-key': k, 'aria-pressed': String(ratingKind === k), onclick: () => { ratingKind = k; drawRatings(); } }, t)));
+  const order = 'ABC-D', list = [...ratings.setups, hero].filter((s) => ratingKind === 'all' || s.kind === ratingKind).sort((a, b) => order.indexOf(a.rating?.grade ?? '-') - order.indexOf(b.rating?.grade ?? '-') || (b.rating?.t ?? -9) - (a.rating?.t ?? -9));
+  $('rating-head').replaceChildren(el('tr', {}, ['Setup', 'Rating', 'Trades', 'Won', 'Average after costs', 'Against market', 'Last 3 months', 'Paper trades'].map((t) => el('th', { scope: 'col' }, t))));
+  fill($('rating-rows'), list.map((s) => {
+    const r = s.rating, c = ratings.check.setups?.[s.id], p = ratings.record[s.id];
+    return el('tr', {}, el('td', {}, el('b', {}, s.name), el('span', { class: 'note' }, ` ${KINDS[s.kind]}, ${s.sideName.toLowerCase()} · ${s.concept}`)), el('td', {}, chip(r?.grade ?? '-')), el('td', {}, num(r?.trades, 0)), el('td', {}, share(r?.win)), el('td', { class: tone(r?.avg) }, r ? pct(r.avg * 100) : '–'),
+      el('td', { class: ['swing', 'long'].includes(s.kind) ? tone(r?.edge) : '' }, ['swing', 'long'].includes(s.kind) && r ? pct(r.edge * 100) : '–'), el('td', { class: c?.trades ? tone(c.avg) : '' }, c?.trades ? `${pct(c.avg * 100)} (${num(c.trades, 0)})` : '–'), el('td', { class: p ? tone(p.pnl) : '' }, p ? `${money(p.pnl)} (${p.trades})` : '–'));
+  }));
+  const k = ratings.check, dated = [...ratings.setups].map((s) => s.rating).filter(Boolean);
+  $('rating-kinds').hidden = false;
+  $('ratings-when').textContent = `The backtest agent replays the exact rules behind the calls on past prices, ${isoDay(dated.map((r) => r.from).sort()[0], true)} to ${isoDay(dated.map((r) => r.to).sort().at(-1), true)}, and takes off costs.`;
+  fill($('rating-key'), [
+    el('p', {}, k.running ? `Checking the latest three months: ${share(k.progress)} of prices loaded.` : k.date ? `Latest three months checked on ${isoDay(k.date)}. It checks again after each market day.` : 'The latest three months have not been checked yet. It runs after each market day.', k.error ? ` The last check failed: ${k.error}` : '', ' ', !k.running && el('button', { type: 'button', class: 'more', 'data-key': 'check', onclick: async () => { await post('/api/ratings/check'); ratings.check.running = true; ratings.check.progress = 0; drawRatings(); loadRatings(); } }, 'Check now')),
+    el('p', {}, ['A', 'B', 'C', 'D'].map((g) => `${g}: ${GRADES[g]}. `).join('')),
+    el('p', {}, 'Averages are per trade; long-term rows are per month. Option results use modelled prices, because past option prices by the minute are not public. Many setups were tested, so a B or C can still be chance.'),
+  ]);
+}
+function draw() { drawCalls(); drawAgent(); }
+
+const calm = async (job) => { try { await job(); } catch { /* the next try is scheduled */ } };
+async function loadCalls() {
+  await calm(async () => { calls = await get('/api/calls'); calls.heroAvg = ratings?.hero?.avg ?? 0; paper = await get('/api/paper'); draw(); drawSignals(); });
+  const wait = !calls?.updated || !calls.calls.long ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;
+  setTimeout(loadCalls, wait);
+}
+let ratingTimer;
+async function loadRatings() {
+  clearTimeout(ratingTimer);
+  await calm(async () => { ratings = await get('/api/ratings'); drawRatings(); });
+  ratingTimer = setTimeout(loadRatings, ratings?.check.running ? 3000 : 300_000);
+}
+$('show-lost').addEventListener('change', (e) => { showLost = e.target.checked; store.set('showLost', showLost); drawCalls(); });
+$('agent-on').addEventListener('click', () => act('settings', '/api/paper/settings', { on: !paper?.settings.on }));
+await loadRatings();
+loadCalls();

@@ -69,3 +69,23 @@ footer{padding:16px 20px;border-top:1px solid var(--line);color:var(--dim);font-
 main{display:block}main>section+section{border-left:0;border-top:1px solid var(--line)}main>section,.lower section{padding-inline:16px}#watch{padding-inline:0}#watch h2{padding-inline:16px}
 #watchlist{display:flex;overflow-x:auto}#watchlist li{flex:none;width:190px}#watchlist button.pick{padding-left:16px}#watchlist li.on{box-shadow:inset 0 -3px var(--ink)}
 .seg button{padding:9px 10px}#chart{height:400px}#tech,#invest{columns:1}#size{grid-template-columns:1fr 1fr}#size .kv{grid-template-columns:1fr}#scan td:first-child button{max-width:150px}.del{min-width:36px}}
+#calls,#ratings{padding:18px 20px;border-bottom:1px solid var(--line)}
+.switch,.set label{display:inline-flex;align-items:center;gap:6px;font-size:14px}input[type=checkbox]{width:18px;height:18px;accent-color:var(--s1);flex:none}
+.group{padding-top:14px}.group+.group{border-top:1px solid var(--line);margin-top:18px}.group h3{font-size:17px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px;margin-top:10px}
+.call{border:1px solid var(--line);border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}.call.over{background:var(--soft)}
+.call .top{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}.call .name{font-weight:650;font-size:16px}button.name:hover,.picks button:hover{text-decoration:underline}
+.call .kv{margin:0}.call .foot{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;margin-top:auto;min-height:36px}
+.chip{flex:none;font-size:13px;font-weight:600;border-radius:4px;padding:2px 7px;border:1px solid var(--line);white-space:nowrap;color:var(--dim)}.gA,.gB{color:var(--up);border-color:currentColor}.gC{color:var(--ink);border-color:currentColor}.gD{color:var(--down);border-color:currentColor}
+.act{border:1px solid var(--line);border-radius:6px;padding:7px 12px;font-size:14px;font-weight:600;flex:none}.act:hover{background:var(--soft)}.act:disabled{opacity:.5}.act[aria-pressed=false]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.more{font-size:14px;text-decoration:underline;padding:8px 0;margin-right:16px}.empty{color:var(--dim);padding:8px 0}.say{color:var(--down);font-size:14px}
+.picks{margin:10px 0 0;padding:0;list-style:none;columns:3 280px;column-gap:32px;font-size:14px}.picks li{display:grid;grid-template-columns:minmax(0,1fr) auto 58px;gap:10px;padding:6px 0;border-top:1px solid var(--line);break-inside:avoid}.picks span{text-align:end}.picks button{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#desk{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-bottom:1px solid var(--line)}#desk>section{padding:18px 20px}#desk>section+section{border-left:1px solid var(--line)}
+#agent h3,#signals h3{margin:16px 0 4px}#signals .kv{margin-bottom:0}.kv.two{grid-template-columns:1fr 1fr;column-gap:28px;margin:12px 0}.kv.wide dt{flex:0 0 46%}
+.set{display:flex;flex-wrap:wrap;gap:10px 24px;align-items:end;margin-top:10px}.set fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:6px 14px;flex:1 1 100%}.set legend{font-size:13px;color:var(--dim);padding:0 0 4px}
+select{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;height:36px;padding:0 8px}
+.pos li{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.log li{display:grid;grid-template-columns:104px minmax(0,1fr);gap:10px;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+summary{cursor:pointer;padding:12px 0;font-weight:600}.ideas li{padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.grid{border-collapse:collapse;width:100%;font-size:14px}.grid th{position:sticky;top:0;background:var(--bg);font-weight:500;font-size:13px;color:var(--dim);text-align:end;padding:7px 10px;box-shadow:inset 0 -1px var(--line)}.grid td{text-align:end;padding:7px 10px;border-top:1px solid var(--line);white-space:nowrap}.grid :is(th,td):first-child{text-align:start;padding-left:0;white-space:normal;min-width:240px}#ratings .scroll{max-height:520px;margin-top:6px}#rating-key p{margin-top:8px}
+@media(max-width:900px){#desk{display:block}#desk>section+section{border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:760px){#calls,#ratings,#desk>section{padding-inline:16px}.cards{grid-template-columns:1fr}.kv.two{grid-template-columns:1fr}.act{min-height:40px}}
