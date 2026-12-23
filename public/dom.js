@@ -14,18 +14,13 @@ export function el(tag, props = {}, ...kids) {
   n.append(...kids.flat().filter((x) => x != null && x !== false));
   return n;
 }
-export async function get(path, params = {}) {
-  const res = await fetch(`${path}?${new URLSearchParams(params)}`);
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error);
-  return body;
+async function call(path, options) {
+  const res = await fetch(path, options).catch(() => null), body = await res?.json().catch(() => null);
+  if (res?.ok && body) return body;
+  throw Object.assign(new Error(body?.error ?? 'The server did not answer. Try again in a minute.'), { status: res?.status });
 }
-export async function post(path, data = {}) {
-  const res = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
-  const body = await res.json();
-  if (!res.ok) throw new Error(body.error);
-  return body;
-}
+export const get = (path, params = {}) => call(`${path}?${new URLSearchParams(params)}`);
+export const post = (path, data = {}) => call(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 export const num = (v, d = 2) => (v == null ? '–' : v.toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d }));
 export const signed = (v, d = 2) => (v == null ? '–' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${num(Math.abs(v), d)}`);
 export const pct = (v, d = 2) => (v == null ? '–' : `${signed(v, d)}%`);

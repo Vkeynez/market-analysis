@@ -6,6 +6,7 @@ One page for following the Indian share market, for trading and for investing.
 npm install
 npm start        # http://127.0.0.1:3000
 npm test
+npm run start:mac  # on a Mac whose security software replaces certificates
 npm run check    # can this computer reach the data sources?
 ```
 
@@ -82,6 +83,11 @@ certificates your computer trusts (Node 22.19 or later) and uses `HTTPS_PROXY` w
 
 Known gap: Yahoo sometimes lacks a day's candle for an index (NIFTY 50 on
 22 December 2026, for example). Averages then skip that day.
+
+## On a phone
+
+Hosting it (below) works anywhere. To use your own computer instead, start it with
+`HOST=0.0.0.0` and `APP_PASSWORD`, then open the address it prints on a phone on the same Wi-Fi.
 
 ## Hosting on Render
 

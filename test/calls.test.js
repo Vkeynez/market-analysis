@@ -100,7 +100,7 @@ test('Kite prices replace delayed ones, and only quotes are ever requested', asy
 function desk(over = {}) {
   let now = toMs('2026-12-24', 600); const mem = {};
   const call = { id: 'c1', kind: 'intraday', setupId: 'x', setup: 'X', grade: 'B', symbol: 'AAA.NS', name: 'AAA', side: 1, sideName: 'Buy', date: '2026-12-24', bar: 9, entry: 100, stop: 98, target: 104, status: 'open', ...over };
-  const engine = { last: 100, days: new Map(), series: new Map(), calls: {}, context: {}, session: () => session(now, new Set()), current: () => ({ date: '2026-12-24', live: true, closed: 9, ageMin: 1 }), priceOf: () => engine.last, list: () => [call], quoteOption: () => null };
+  const engine = { last: 100, days: new Map(), series: new Map(), calls: {}, context: {}, session: () => session(now, new Set()), current: () => ({ date: '2026-12-24', live: true, closed: 9, ageMin: 1 }), fetched: new Map(), currentFor: () => engine.current(), priceOf: () => engine.last, list: () => [call], quoteOption: () => null };
   const paper = new Paper({ get: (k) => mem[k], set: async (k, v) => { mem[k] = v; } }, engine, { now: () => now, quote: async () => ({}) });
   return { engine, paper, call, at: (m) => { now = toMs('2026-12-24', m); } };
 }

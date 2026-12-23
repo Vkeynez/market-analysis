@@ -18,7 +18,7 @@ const SECTIONS = [
 const SHOWN = 6;
 let calls, paper, ratings, showLost = store.get('showLost', false), ratingKind = 'all';
 const expanded = new Set(), busy = new Set();
-let message = null;
+let message = null, failed = null, loadedAt = 0;
 
 async function act(key, path, data) {
   if (busy.has(key)) return;
@@ -33,7 +33,7 @@ const optionName = (o) => `${num(o.strike, 0)} ${o.type === 'CE' ? 'call' : 'put
 
 function card(c) {
   const o = c.option, held = paper?.positions.some((p) => p.callId === c.id), over = !['open', 'new'].includes(c.status);
-  const canTrade = !over && calls.session.state === 'open' && calls.current?.live;
+  const canTrade = !over && !failed && calls.session.state === 'open' && calls.current?.live;
   const rows = o
     ? over && c.kind !== 'hero' ? [['Index entry', num(c.entry)], ['Index stop', num(c.stop)], ['Index target', num(c.target)]]
       : [['Option price', o.bid && o.ask ? `${rs(o.bid)} to ${rs(o.ask)}` : rs(o.last)], ...(c.kind === 'hero' ? [['Sell half or more at', rs(c.target)], ['Can lose', `${rs(o.ask * o.lot, 0)} a lot, all of it`]]
@@ -75,10 +75,10 @@ function longGroup(title, x) {
 }
 
 function drawCalls() {
-  if (!calls) return;
+  if (!calls) { if (failed) $('calls-when').textContent = `${failed} Trying again.`; return; }
   const { session: s, current: cur, problems } = calls, bad = Object.keys(problems);
   const day = cur && isoDay(cur.date), stale = cur?.live && cur.ageMin > 10;
-  $('calls-when').textContent = [!cur ? (bad.length ? 'Prices could not be loaded.' : 'Loading prices…') : cur.live ? `Live: prices up to ${hhmm(cur)}${stale ? `, which is ${Math.round(cur.ageMin)} minutes behind` : ''}.` : `The market is closed. Day calls below are from ${day}.`, bad.length ? `Not loaded: ${bad.join(', ').toLowerCase()}. ${[...new Set(Object.values(problems))].slice(0, 2).join(' ')}` : ''].join(' ');
+  $('calls-when').textContent = failed ? `Not updating since ${time(loadedAt)}, so do not act on these calls. ${failed} Trying again.` : [!cur ? (bad.length ? 'Prices could not be loaded.' : 'Loading prices…') : cur.live ? `Live: prices up to ${hhmm(cur)}${stale ? `, which is ${Math.round(cur.ageMin)} minutes behind` : ''}.` : `The market is closed. Day calls below are from ${day}.`, bad.length ? `Not loaded: ${bad.join(', ').toLowerCase()}. ${[...new Set(Object.values(problems))].slice(0, 2).join(' ')}` : ''].join(' ');
   $('show-lost').checked = showLost;
   fill($('call-list'), SECTIONS.map(([id, t, sub]) => group(id, t, sub)));
 }
@@ -97,6 +97,7 @@ function drawAgent() {
     el('div', { class: 'set' }, el('fieldset', {}, el('legend', {}, 'Trades'), Object.entries(KINDS).map(([k, t]) => el('label', {}, el('input', { type: 'checkbox', checked: s.kinds.includes(k), 'data-key': `k${k}`, onchange: (e) => set({ kinds: e.target.checked ? [...s.kinds, k] : s.kinds.filter((x) => x !== k) }) }), ` ${t}`))),
       el('label', {}, 'Lowest rating to trade', el('select', { 'data-key': 'grade', onchange: (e) => set({ minGrade: e.target.value }) }, ['A', 'B', 'C', 'D'].map((g) => el('option', { value: g, selected: g === s.minGrade }, g === 'D' ? 'D (lost in testing)' : g)))),
       el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`))))),
+    paper.storeError && el('p', { class: 'say', role: 'alert' }, `The account is not being saved: ${paper.storeError}`),
     said('settings'),
     el('h3', {}, 'Open trades'),
     paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${num(p.qty, 0)} at ${rs(p.entry)}, now ${rs(p.last)}. ${p.reason}`), said(p.id)), el('b', { class: tone(p.pnl) }, money(p.pnl)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
@@ -142,7 +143,7 @@ function drawRatings() {
   $('rating-kinds').hidden = false;
   $('ratings-when').textContent = `The backtest agent replays the exact rules behind the calls on past prices, ${isoDay(dated.map((r) => r.from).sort()[0], true)} to ${isoDay(dated.map((r) => r.to).sort().at(-1), true)}, and takes off costs.`;
   fill($('rating-key'), [
-    el('p', {}, k.running ? `Checking the latest three months: ${share(k.progress)} of prices loaded.` : k.date ? `Latest three months checked on ${isoDay(k.date)}. It checks again after each market day.` : 'The latest three months have not been checked yet. It runs after each market day.', k.error ? ` The last check failed: ${k.error}` : '', ' ', !k.running && el('button', { type: 'button', class: 'more', 'data-key': 'check', onclick: async () => { await post('/api/ratings/check'); ratings.check.running = true; ratings.check.progress = 0; drawRatings(); loadRatings(); } }, 'Check now')),
+    el('p', {}, k.running ? `Checking the latest three months: ${share(k.progress)} of prices loaded.` : k.date ? `Latest three months checked on ${isoDay(k.date)}. It checks again after each market day.` : 'The latest three months have not been checked yet. It runs after each market day.', k.error ? ` The last check failed: ${k.error}` : '', ' ', !k.running && el('button', { type: 'button', class: 'more', 'data-key': 'check', onclick: async () => { try { await post('/api/ratings/check'); } catch (e) { ratings.check.error = e.message; drawRatings(); return; } ratings.check.running = true; ratings.check.progress = 0; drawRatings(); loadRatings(); } }, 'Check now')),
     el('p', {}, ['A', 'B', 'C', 'D'].map((g) => `${g}: ${GRADES[g]}. `).join('')),
     el('p', {}, 'Averages are per trade; long-term rows are per month. Option results use modelled prices, because past option prices by the minute are not public. Many setups were tested, so a B or C can still be chance.'),
   ]);
@@ -151,8 +152,10 @@ function draw() { drawCalls(); drawAgent(); }
 
 const calm = async (job) => { try { await job(); } catch { /* the next try is scheduled */ } };
 async function loadCalls() {
-  await calm(async () => { calls = await get('/api/calls'); calls.heroAvg = ratings?.hero?.avg ?? 0; paper = await get('/api/paper'); draw(); drawSignals(); });
-  const wait = !calls?.updated || !calls.calls.long ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;
+  try { const [c, p] = await Promise.all([get('/api/calls'), get('/api/paper')]); calls = c; paper = p; calls.heroAvg = ratings?.hero?.avg ?? 0; failed = null; loadedAt = Date.now(); drawSignals(); }
+  catch (e) { failed = e.message; }
+  draw();
+  const wait = failed ? 10_000 : !calls?.updated || !calls.calls.long ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;
   setTimeout(loadCalls, wait);
 }
 let ratingTimer;

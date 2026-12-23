@@ -1,6 +1,7 @@
 import { explain } from './lib/net.js'; // first: it sets up the network
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as provider from './lib/provider.js';
@@ -46,11 +47,12 @@ const hub = new QuoteHub({
 const store = await openStore();
 const ratings = JSON.parse(await readFile(join(ROOT, 'data/ratings.json'), 'utf8'));
 const engine = new Engine({ shares: constituents, universe: await provider.indexList(200), ratings });
-const paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)])).map((q) => [q.symbol, q.price])) });
+const paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)])).map((q) => [q.symbol, { price: q.price, time: q.time * 1000 }])) });
 const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
 engine.start();
 (async function work() {
+  if (store.broken && await store.connect()) { paper.load(); checker.load(); }
   engine.keepOn = paper.s.settings.on || paper.s.positions.length > 0;
   await agent.run().catch((e) => console.error('Agent:', e.message));
   if (checker.due()) checker.run();
@@ -155,9 +157,11 @@ async function readBody(req) {
   }
   return body;
 }
+// On Render every visitor arrives through its proxy, which names the real address.
+const visitor = (req) => (process.env.RENDER && (req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']?.split(',').at(-1).trim())) || req.socket.remoteAddress;
 async function login(req, res) {
   const body = await readBody(req);
-  const { result, cookie } = auth.login(new URLSearchParams(body).get('password') ?? '');
+  const { result, cookie } = auth.login(new URLSearchParams(body).get('password') ?? '', visitor(req));
   if (result === 'ok') { res.writeHead(303, { Location: '/', 'Set-Cookie': cookie }).end(); return; }
   sendLogin(res, result === 'wait' ? 429 : 401, result === 'wait' ? 'Too many attempts. Try again in 15 minutes.' : 'That password is not right.');
 }
@@ -172,6 +176,9 @@ createServer(async (req, res) => {
   try {
     const path = req.url.split('?')[0];
     if (path === '/health') return sendJson(res, 200, { ok: true });
+    // Without a password, answer only this computer's own names, so another
+    // website cannot reach the app by pointing its name here.
+    if (LOCAL && !/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(req.headers.host ?? '')) return sendJson(res, 403, { error: 'Open this page as localhost.' });
     if (auth) {
       if (path === '/login' && req.method === 'POST') return await login(req, res);
       if (!auth.allowed(req.headers.cookie)) return path.startsWith('/api/') ? sendJson(res, 401, { error: 'Sign in again.' }) : sendLogin(res, 200);
@@ -196,4 +203,8 @@ createServer(async (req, res) => {
     console.error(req.url, explain(e));
     sendJson(res, 502, { error: 'The data source did not answer. Try again in a minute.' });
   }
-}).listen(PORT, HOST, () => console.log(`Market analysis: http://${HOST}:${PORT}`));
+}).listen(PORT, HOST, () => {
+  console.log(`Market analysis: http://${['0.0.0.0', '::'].includes(HOST) ? 'localhost' : HOST}:${PORT}`);
+  if (LOCAL || process.env.RENDER) return;
+  for (const a of Object.values(networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal) console.log(`On a phone on the same Wi-Fi: http://${a.address}:${PORT}`);
+});

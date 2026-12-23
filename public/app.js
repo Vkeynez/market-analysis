@@ -28,7 +28,7 @@ const nifty = () => quotes.get('^NSEI');
 const isOpen = () => nifty()?.marketState === 'REGULAR' && Date.now() / 1000 - nifty().time < 45 * 60;
 
 // ---- quote stream --------------------------------------------------------
-let source, listening;
+let source, listening, retry, waitSec = 5;
 function connect() {
   const extra = [...new Set([current, ...watch.map((w) => w.symbol)])].sort().join(',');
   if (extra === listening && source?.readyState !== 2) return;
@@ -36,7 +36,7 @@ function connect() {
   source?.close();
   source = new EventSource(`/api/stream?${new URLSearchParams({ symbols: extra })}`);
   source.addEventListener('quotes', (e) => {
-    problem = null;
+    problem = null; waitSec = 5;
     for (const q of JSON.parse(e.data)) quotes.set(q.symbol, q);
     renderQuotes();
   });
@@ -45,8 +45,22 @@ function connect() {
     problem = `Prices are not updating. ${message} Trying again in ${retryInSec} seconds.`;
     renderStatus();
   });
-  source.onerror = () => { problem = 'Lost the connection to the server. Reconnecting…'; renderStatus(); };
+  source.onerror = () => {
+    problem = 'Lost the connection to the server. Reconnecting…'; renderStatus();
+    // The browser retries a dropped connection itself, but not a refused one.
+    if (source.readyState !== EventSource.CLOSED) return;
+    clearTimeout(retry); retry = setTimeout(reconnect, waitSec * 1000); waitSec = Math.min(waitSec * 2, 60);
+  };
 }
+async function reconnect() {
+  if (source?.readyState !== EventSource.CLOSED) return;
+  clearTimeout(retry);
+  const e = await get('/api/config').catch((x) => x);
+  if (e.status === 401) location.reload(); // shows the sign-in page
+  else connect();
+}
+addEventListener('online', reconnect);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnect(); });
 
 function renderStatus() {
   $('problem').hidden = !problem;
