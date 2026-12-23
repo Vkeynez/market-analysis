@@ -1,0 +1,20 @@
+# Render Blueprint: one free web service.
+# `plan` must stay set: leaving it out selects a paid plan.
+services:
+  - type: web
+    name: market-analysis
+    runtime: node
+    plan: free
+    region: singapore
+    branch: latest/zealous-edison-3iqckg
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_VERSION
+        value: 22.24.0
+      - key: HOST
+        value: 0.0.0.0
+      - key: APP_PASSWORD
+        sync: false # choose one of 10 or more characters when Render asks

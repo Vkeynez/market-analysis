@@ -4,10 +4,18 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as provider from './lib/provider.js';
 import { QuoteHub } from './lib/hub.js';
+import { createAuth, loginPage } from './lib/auth.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = process.env.HOST || '127.0.0.1'; // set 0.0.0.0 to allow other devices
+const LOCAL = ['127.0.0.1', 'localhost', '::1'].includes(HOST);
+const PASSWORD = process.env.APP_PASSWORD ?? '';
+if (!LOCAL && PASSWORD.length < 10) {
+  console.error('Set APP_PASSWORD (at least 10 characters) before opening this app to other devices.');
+  process.exit(1);
+}
+const auth = PASSWORD ? createAuth(PASSWORD, { secure: Boolean(process.env.RENDER) }) : null;
 const SYMBOL = /^[A-Z0-9^&=._-]{1,30}$/;
 const MAX_SYMBOLS = 60;
 
@@ -91,10 +99,31 @@ function sendJson(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+async function login(req, res) {
+  let body = '';
+  for await (const chunk of req) {
+    body += chunk;
+    if (body.length > 1000) { res.writeHead(413).end(); return; }
+  }
+  const { result, cookie } = auth.login(new URLSearchParams(body).get('password') ?? '');
+  if (result === 'ok') { res.writeHead(303, { Location: '/', 'Set-Cookie': cookie }).end(); return; }
+  sendLogin(res, result === 'wait' ? 429 : 401, result === 'wait' ? 'Too many attempts. Try again in 15 minutes.' : 'That password is not right.');
+}
+function sendLogin(res, status, message) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(loginPage(message));
+}
+
 createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'");
   try {
+    const path = req.url.split('?')[0];
+    if (path === '/health') return sendJson(res, 200, { ok: true });
+    if (auth) {
+      if (path === '/login' && req.method === 'POST') return await login(req, res);
+      if (!auth.allowed(req.headers.cookie)) return path.startsWith('/api/') ? sendJson(res, 401, { error: 'Sign in again.' }) : sendLogin(res, 200);
+    }
     if (req.method !== 'GET') return sendJson(res, 405, { error: 'Only GET is supported' });
     const url = new URL(req.url, 'http://localhost');
     if (url.pathname === '/api/stream') return stream(url, req, res);

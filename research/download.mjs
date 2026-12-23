@@ -1,0 +1,52 @@
+// Downloads the public data the backtests use. Usage:
+//   node research/download.mjs <folder> nse|candles
+// Files already present are skipped, so an interrupted run can be repeated.
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import { parseConstituents } from '../lib/provider.js';
+
+const [dir, what] = process.argv.slice(2);
+const H = { 'User-Agent': 'market-analysis/0.1' };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const iso = (d) => d.toISOString().slice(0, 10);
+
+async function save(url, file) {
+  if (fs.existsSync(file)) return;
+  for (let i = 0; i < 4; i++) {
+    try {
+      const r = await fetch(url, { headers: H, signal: AbortSignal.timeout(30_000) });
+      if (r.status === 404) return; // a holiday
+      if (r.ok) { fs.writeFileSync(file, Buffer.from(await r.arrayBuffer())); return; }
+      if (r.status === 429 || r.status === 403) await sleep(60_000);
+    } catch { /* try again */ }
+    await sleep(2000 * (i + 1));
+  }
+  console.error('gave up on', url);
+}
+
+if (what === 'nse') {
+  const A = 'https://nsearchives.nseindia.com';
+  const jobs = [];
+  for (let d = new Date('2026-12-23'); d >= new Date('2020-01-01'); d = new Date(d - 86400000)) {
+    if ([0, 6].includes(d.getUTCDay())) continue;
+    const [y, m, day] = iso(d).split('-'), dmy = `${day}${m}${y}`, ymd = `${y}${m}${day}`;
+    jobs.push([`${A}/products/content/sec_bhavdata_full_${dmy}.csv`, `${dir}/cm/${ymd}.csv`]);
+    jobs.push([`${A}/content/nsccl/fao_participant_oi_${dmy}.csv`, `${dir}/poi/${ymd}.csv`]);
+    if (ymd >= '20240708') jobs.push([`${A}/content/fo/BhavCopy_NSE_FO_0_0_0_${ymd}_F_0000.csv.zip`, `${dir}/fo/${ymd}.zip`]);
+  }
+  await Promise.all([0, 1, 2].map(async (w) => { for (let i = w; i < jobs.length; i += 3) { await save(...jobs[i]); await sleep(250); } }));
+} else {
+  const keys = parseConstituents(fs.readFileSync(new URL('../data/nifty50.csv', import.meta.url), 'utf8'));
+  const isin = new Map(fs.readFileSync(new URL('../data/nifty50.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => { const c = l.trim().split(','); return [c[2], c[4]]; }));
+  const list = [['NIFTY', 'NSE_INDEX|Nifty 50'], ...keys.map((k) => { const s = k.symbol.replace('.NS', ''); return [s, `NSE_EQ|${isin.get(s)}`]; })];
+  // Newest first, so a partial download still covers every share.
+  for (let y = 2026, m = 12; y > 2023; m === 1 ? (y--, m = 12) : m--) {
+    const mm = String(m).padStart(2, '0');
+    const end = y === 2026 && m === 12 ? '23' : new Date(Date.UTC(y, m, 0)).getUTCDate();
+    for (const [name, key] of list) {
+      await save(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(key)}/minutes/5/${y}-${mm}-${end}/${y}-${mm}-01`, `${dir}/m5/${name}_${y}${mm}.json`);
+      await sleep(850);
+    }
+  }
+}
+console.log('done', what);

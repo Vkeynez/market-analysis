@@ -8,8 +8,8 @@ npm start        # http://127.0.0.1:3000
 npm test
 ```
 
-Needs Node 20 or later. No API key. `PORT` changes the port; `HOST=0.0.0.0` lets
-other devices on your network open the page (there is no login).
+Needs Node 20 or later. No API key. `PORT` changes the port. `HOST=0.0.0.0` lets other
+devices open the page, and then `APP_PASSWORD` (10 or more characters) is required.
 
 ## What is on the page
 
@@ -36,6 +36,18 @@ exports on top of a broker API (Upstox, Zerodha Kite, Angel One) and import it i
 Known gap: Yahoo sometimes lacks a day's candle for an index (NIFTY 50 on
 22 December 2026, for example). Averages then skip that day.
 
+## Hosting on Render
+
+`render.yaml` describes a free web service in Singapore. In Render choose **New, Blueprint**,
+pick this repository, and type a password for `APP_PASSWORD` when asked.
+
+Render's 750 free hours a month are shared by every free service in a workspace, and all
+of them stop when the hours run out. Do not add a keep-awake ping to this app in a
+workspace that already runs an always-on service. The free service sleeps after 15
+minutes without visitors and takes about a minute to wake.
+
+Keep it private: the price sources are for personal use.
+
 ## Files
 
 | Path | Purpose |
@@ -43,6 +55,7 @@ Known gap: Yahoo sometimes lacks a day's candle for an index (NIFTY 50 on
 | `server.js` | Web server, caching, live stream |
 | `lib/provider.js` | Market data source |
 | `lib/hub.js` | Polls quotes once for all open pages |
+| `lib/auth.js` | Password login for a hosted copy |
 | `lib/analysis.js` | Indicators, checks, position size |
 | `public/` | The page |
 | `data/nifty50.csv` | Fallback index list, used if NSE's current one cannot be fetched |
