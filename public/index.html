@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indian market analysis</title>
+<link rel="icon" href="/icon.svg">
+<link rel="stylesheet" href="/vendor/font/wght.css">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <h1>Market analysis</h1>
+  <div class="search" role="search">
+    <input id="q" type="search" placeholder="Search any NSE or BSE share" aria-label="Search shares" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
+    <ul id="hits" role="listbox" aria-label="Search results" hidden></ul>
+  </div>
+  <p id="status" role="status">Connecting…</p>
+</header>
+<p id="problem" role="alert" hidden></p>
+
+<section id="indices" aria-label="Market overview"></section>
+
+<main>
+  <section id="watch" aria-labelledby="watch-h">
+    <h2 id="watch-h">Watchlist</h2>
+    <ul id="watchlist"></ul>
+  </section>
+
+  <section id="stock" aria-labelledby="name">
+    <div class="title">
+      <div><h2 id="name">Loading…</h2><p id="code"></p></div>
+      <button id="star" type="button" aria-pressed="false">Add to watchlist</button>
+    </div>
+    <p id="price"></p>
+    <dl id="day"></dl>
+    <div class="bar">
+      <div id="ranges" class="seg" role="group" aria-label="Chart range"></div>
+      <div id="legend"></div>
+    </div>
+    <div id="chart"></div>
+    <p id="chart-note" class="note"></p>
+    <form id="size">
+      <h2>Position size</h2>
+      <label>Capital (₹)<input id="capital" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>Risk per trade (%)<input id="risk" type="number" min="0" max="100" step="any" inputmode="decimal"></label>
+      <label>Entry (₹)<input id="entry" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>Stop loss (₹)<input id="stop" type="number" min="0" step="any" inputmode="decimal"></label>
+      <label>Reward for each ₹1 risked<input id="reward" type="number" min="0" step="any" inputmode="decimal"></label>
+      <output id="size-out" for="capital risk entry stop reward"></output>
+    </form>
+  </section>
+
+  <section id="analysis" aria-label="Analysis">
+    <div class="seg" role="tablist" aria-label="Type of analysis">
+      <button role="tab" id="tab-trade" aria-controls="trade" type="button">Trading</button>
+      <button role="tab" id="tab-invest" aria-controls="invest" type="button">Investing</button>
+    </div>
+    <div id="trade" role="tabpanel" aria-labelledby="tab-trade">
+      <div id="tech"></div>
+    </div>
+    <div id="invest" role="tabpanel" aria-labelledby="tab-invest" hidden></div>
+  </section>
+</main>
+
+<div class="lower">
+  <section aria-labelledby="scan-h" id="scan">
+    <div class="bar"><h2 id="scan-h">NIFTY 50 scanner</h2><div id="views" class="seg" role="group" aria-label="Filter shares"></div></div>
+    <div id="breadth"></div>
+    <div class="scroll" tabindex="0" role="region" aria-label="NIFTY 50 shares"><table><thead><tr id="cols"></tr></thead><tbody id="rows"></tbody></table></div>
+  </section>
+  <div>
+    <section aria-labelledby="sec-h"><h2 id="sec-h">Sectors and segments today</h2><ul id="sectors"></ul></section>
+    <section aria-labelledby="news-h"><h2 id="news-h">Market news</h2><ul id="news"></ul><p class="note">Headlines from Business Standard</p></section>
+  </div>
+</div>
+<footer>For information only, not investment advice. Prices come from Yahoo Finance and are delayed; check your broker before placing an order.</footer>
+<script src="/vendor/charts/lightweight-charts.standalone.production.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
