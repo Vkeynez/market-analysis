@@ -10,6 +10,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
+    "check": "node research/check.mjs",
     "test": "node --test"
   },
   "dependencies": {

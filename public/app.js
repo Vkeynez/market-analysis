@@ -41,7 +41,8 @@ function connect() {
     renderQuotes();
   });
   source.addEventListener('problem', (e) => {
-    problem = `Prices have stopped updating: the data source did not answer. Trying again in ${JSON.parse(e.data).retryInSec} seconds.`;
+    const { message, retryInSec } = JSON.parse(e.data);
+    problem = `Prices are not updating. ${message} Trying again in ${retryInSec} seconds.`;
     renderStatus();
   });
   source.onerror = () => { problem = 'Lost the connection to the server. Reconnecting…'; renderStatus(); };

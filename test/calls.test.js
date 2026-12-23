@@ -135,3 +135,16 @@ test('five-minute prices are placed by time of day', () => {
   const [d] = toDays([['2026-12-23T09:20:00+05:30', 2, 2, 2, 2, 5], ['2026-12-23T09:15:00+05:30', 1, 1, 1, 1, 5], ['2026-12-23T15:35:00+05:30', 9, 9, 9, 9, 9]]);
   assert.deepEqual(d.c.slice(0, 2), [1, 2]); assert.ok(Number.isNaN(d.c[74]));
 });
+test('connection errors are named, and a dead source is given up on early', async () => {
+  const { explain, errorCode } = await import('../lib/net.js'), { pool } = await import('../lib/feeds.js');
+  const failed = (cause) => new TypeError('fetch failed', { cause });
+  assert.match(explain(failed({ code: 'SELF_SIGNED_CERT_IN_CHAIN' })), /certificates/);
+  assert.match(explain(failed({ code: 'ENOTFOUND' })), /look up website addresses/);
+  assert.equal(errorCode(failed(new AggregateError([Object.assign(new Error(), { code: 'ETIMEDOUT' })]))), 'ETIMEDOUT');
+  assert.match(explain(new DOMException('x', 'TimeoutError')), /timed out/);
+  assert.match(explain(Object.assign(new Error('x'), { status: 429 })), /limiting/);
+  assert.equal(explain(new Error('Not a zip file')), 'Not a zip file');
+  let n = 0; const items = Array(50).fill(0);
+  await assert.rejects(pool(items, 4, async () => { n++; throw new Error('down'); }), /down/); assert.ok(n <= 8);
+  assert.deepEqual(await pool([1, 2, 3, 4, 5], 1, async (x) => { if (x === 2) throw new Error('one'); return x; }), [1, null, 3, 4, 5]);
+});

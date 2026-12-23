@@ -1,3 +1,4 @@
+import { explain } from './lib/net.js'; // first: it sets up the network
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
@@ -192,7 +193,7 @@ createServer(async (req, res) => {
   } catch (e) {
     if (e instanceof Refused) return sendJson(res, 409, { error: e.message });
     if (e instanceof BadRequest || e instanceof URIError) return sendJson(res, 400, { error: e.message });
-    console.error(req.url, e.message);
+    console.error(req.url, explain(e));
     sendJson(res, 502, { error: 'The data source did not answer. Try again in a minute.' });
   }
 }).listen(PORT, HOST, () => console.log(`Market analysis: http://${HOST}:${PORT}`));

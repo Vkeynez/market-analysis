@@ -50,13 +50,15 @@ function card(c) {
     said(c.id));
 }
 
+const problemOf = (names) => names.map((n) => calls.problems[n]).find(Boolean);
 function group(id, title, sub) {
   const x = calls.calls[id];
   if (id === 'long') return longGroup(title, x);
   const all = id === 'hero' ? x.calls : x, bad = all.filter(lost).length, list = id === 'hero' || showLost ? all : all.filter((c) => !lost(c));
   const shown = expanded.has(id) ? list : list.slice(0, SHOWN);
   let empty = id === 'hero' ? x.note : `No call right now.${bad ? ` ${bad} ${bad === 1 ? 'signal is' : 'signals are'} hidden because ${bad === 1 ? 'its setup' : 'their setups'} lost money in testing.` : ''}`;
-  if (id !== 'hero' && !calls.updated) empty = 'Loading prices…';
+  const loaded = id === 'swing' ? calls.loaded.daily : calls.loaded.day, down = problemOf(id === 'swing' ? ['Daily prices'] : ['Prices', 'Earlier prices']);
+  if (!loaded) empty = down ? 'Prices could not be loaded, so there are no calls to show. Trying again.' : 'Loading prices…';
   if (id === 'hero' && x.nextExpiry) empty += ` The next is on ${isoDay(x.nextExpiry)}.`;
   const odds = id === 'hero' && x.odds && `In testing, ${share(x.odds.worthless)} of NIFTY options bought at ₹5–20 on expiry morning ended worthless; ${share(x.odds.x5)} touched five times their price at some point. Buying all of them lost ${share(-calls.heroAvg)} on average.`;
   return el('section', { class: 'group' }, el('h3', {}, title, list.length ? el('span', { class: 'dim' }, ` ${list.length}`) : ''), el('p', { class: 'note' }, sub),
@@ -76,7 +78,7 @@ function drawCalls() {
   if (!calls) return;
   const { session: s, current: cur, problems } = calls, bad = Object.keys(problems);
   const day = cur && isoDay(cur.date), stale = cur?.live && cur.ageMin > 10;
-  $('calls-when').textContent = [!cur ? 'Loading prices…' : cur.live ? `Live: prices up to ${hhmm(cur)}${stale ? `, which is ${Math.round(cur.ageMin)} minutes behind` : ''}.` : `The market is closed. Day calls below are from ${day}.`, bad.length ? `Not loaded: ${bad.join(', ').toLowerCase()}.` : ''].join(' ');
+  $('calls-when').textContent = [!cur ? (bad.length ? 'Prices could not be loaded.' : 'Loading prices…') : cur.live ? `Live: prices up to ${hhmm(cur)}${stale ? `, which is ${Math.round(cur.ageMin)} minutes behind` : ''}.` : `The market is closed. Day calls below are from ${day}.`, bad.length ? `Not loaded: ${bad.join(', ').toLowerCase()}. ${[...new Set(Object.values(problems))].slice(0, 2).join(' ')}` : ''].join(' ');
   $('show-lost').checked = showLost;
   fill($('call-list'), SECTIONS.map(([id, t, sub]) => group(id, t, sub)));
 }

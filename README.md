@@ -6,6 +6,7 @@ One page for following the Indian share market, for trading and for investing.
 npm install
 npm start        # http://127.0.0.1:3000
 npm test
+npm run check    # can this computer reach the data sources?
 ```
 
 Needs Node 20 or later. No API key needed. `PORT` changes the port. `HOST=0.0.0.0` lets other
@@ -75,6 +76,9 @@ Day calls use Upstox's public five-minute candles; option chains and flows come 
 All of the Yahoo part is in `lib/provider.js`. For live prices, write a module with the same
 exports on top of a broker API (Upstox, Zerodha Kite, Angel One) and import it in
 `server.js`.
+
+If nothing loads, `npm run check` names the cause for each source. The app trusts the
+certificates your computer trusts (Node 22.19 or later) and uses `HTTPS_PROXY` when Node allows it.
 
 Known gap: Yahoo sometimes lacks a day's candle for an index (NIFTY 50 on
 22 December 2026, for example). Averages then skip that day.
