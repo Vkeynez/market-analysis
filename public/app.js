@@ -1,6 +1,7 @@
 import { $, el, get, num, signed, pct, tone, clock, day, code, store, pairs, fill } from '/dom.js';
 import { tile, go } from '/home.js';
-import { startPulse, setQuotes, load as loadPulse, loadDays } from '/pulse.js';
+import { startLive, setLive, market } from '/live.js';
+import { startPulse, switchPulse, pick, setQuotes, load as loadPulse, loadDays } from '/pulse.js';
 import { heatmap } from '/pictures.js';
 import { sma, rsi, vwap, istDate, technicals, fundamentalsView, annualReturn, positionSize } from '/lib/analysis.js';
 
@@ -16,7 +17,7 @@ if (!config) {
   $('status').textContent = 'The server did not answer. Reload to try again.';
   throw new Error('No config');
 }
-const names = new Map([...config.indices, ...config.sectors, ...config.nifty50].map((x) => [x.symbol, x.name]));
+const names = new Map([...config.world.flatMap((g) => g.items), ...config.indices, ...config.sectors, ...config.nifty50].map((x) => [x.symbol, x.name]));
 const quotes = new Map();
 let watch = store.get('watchlist', ['RELIANCE.NS', 'HDFCBANK.NS', 'TCS.NS', 'INFY.NS', 'SBIN.NS', 'ITC.NS'].map((symbol) => ({ symbol, name: names.get(symbol) ?? code(symbol) })));
 let current = store.get('symbol', 'RELIANCE.NS');
@@ -33,7 +34,7 @@ const isOpen = () => nifty()?.marketState === 'REGULAR' && Date.now() / 1000 - n
 // ---- quote stream --------------------------------------------------------
 let source, listening, retry, waitSec = 5;
 function connect() {
-  const extra = [...new Set([current, ...watch.map((w) => w.symbol)])].sort().join(',');
+  const extra = [...new Set([current, ...watch.map((w) => w.symbol), ...(market === 'world' ? config.world.flatMap((g) => g.items.map((x) => x.symbol)) : [])])].sort().join(',');
   if (extra === listening && source?.readyState !== 2) return;
   listening = extra;
   source?.close();
@@ -68,11 +69,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { re
 function renderStatus() {
   $('problem').hidden = !problem;
   if ($('problem').textContent !== (problem ?? '')) $('problem').textContent = problem ?? '';
-  const n = nifty();
-  if (!n) return;
-  const delay = n.delayMin ? `, prices delayed ${n.delayMin} min` : '';
-  const text = [isOpen() ? 'Market open' : 'Market closed', `${delay}. Last NIFTY trade ${day(n.time)}, ${clock(n.time)} IST`];
-  if ($('status').textContent !== text.join('')) $('status').replaceChildren(el('b', {}, text[0]), text[1]);
+  setLive(quotes);
 }
 
 function renderQuotes() {
@@ -446,9 +443,12 @@ document.addEventListener('theme', () => drawChart(true));
 if (!RANGES.some(([k]) => k === range)) range = '1y';
 renderRanges();
 showTab(store.get('tab', 'trade') === 'invest' ? 'invest' : 'trade');
-startPulse(config.indices, (symbol) => select(symbol, true)); renderQuotes(); connect(); loadChart(); loadAnalysis(); loadNews();
+const strips = { india: [config.indices, 'pulse'], world: [config.worldStrip, 'pulse-world'] };
+startLive(config, { onswitch: (m) => { switchPulse(...strips[m]); connect(); }, onpick: pick });
+startPulse(strips[market][0], (symbol) => select(symbol, true), strips[market][1]); renderQuotes(); connect(); loadChart(); loadAnalysis(); loadNews();
 setInterval(() => { if (!document.hidden && isOpen()) { loadChart({ quiet: true }); loadAnalysis({ quiet: true }); loadDays(); loadPulse(true); } }, 60_000);
 setInterval(() => { if (!document.hidden) { loadNews(); loadDays(); } }, 10 * 60_000);
+setInterval(() => { if (!document.hidden && market === 'world') loadPulse(true); }, 60_000);
 // A chart drawn while its view was hidden has no size, so it is drawn again.
 document.addEventListener('view', (e) => { if (e.detail === 'share') drawChart(); if (e.detail === 'market') renderTiles(); });
 // The trading calls ask for a share's chart this way.

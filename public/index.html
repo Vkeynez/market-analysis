@@ -16,13 +16,15 @@
     <input id="q" type="search" placeholder="Search NSE or BSE" aria-label="Search shares" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
     <ul id="hits" role="listbox" aria-label="Search results" hidden></ul>
   </div>
-  <p id="status" role="status">Connecting…</p>
+  <p id="status"><b class="signal" role="status">Connecting…</b><span></span></p>
+  <div class="feeds"><button id="sources" type="button" aria-expanded="false" aria-controls="sources-box"></button><div id="sources-box" hidden></div></div>
   <div class="tools"><button id="fold" type="button"></button><button id="motion" type="button"></button><button id="theme" type="button"></button></div>
 </header>
 <p id="problem" role="alert" hidden></p>
 <p id="calls-alert" role="alert" hidden></p>
 <main>
 <div id="home">
+  <div class="switcher"><div id="market-switch" class="seg" role="group" aria-label="Which markets to show"></div><p id="market-note" class="note"></p></div>
   <section id="indices" aria-label="Indices"></section>
   <article id="pulse" aria-labelledby="pulse-name">
     <div class="pulse-top">
@@ -32,6 +34,7 @@
     <div id="pulse-chart"></div>
     <dl id="pulse-facts"></dl>
   </article>
+  <section id="world" aria-label="World markets"></section>
 </div>
 <div id="sheet" hidden>
   <div class="sheet-head"><h2 id="sheet-title" tabindex="-1"></h2><button id="close" type="button" class="act">Back</button></div>
@@ -111,7 +114,7 @@
   </div>
 </div>
 </main>
-<footer>For your own study, not investment advice. The paper account uses no real money and cannot place real orders. Prices come from Yahoo Finance, Upstox and NSE and can be late: check your broker before you act.</footer>
+<footer>For your own study, not investment advice. The paper account uses no real money and cannot place real orders. Prices come from Kite (when connected), Yahoo Finance, Upstox and NSE and can be late: check your broker before you act.</footer>
 </div>
 <script src="/vendor/charts/lightweight-charts.standalone.production.js"></script>
 <script type="module" src="/home.js"></script>

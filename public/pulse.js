@@ -4,10 +4,16 @@ import { s } from '/pictures.js';
 import { istDate } from '/lib/analysis.js';
 
 const RANGES = [['1d', '1D'], ['5d', '5D'], ['1mo', '1M'], ['daily', '1Y']], days = new Map();
-let chosen = store.get('pulse', '^NSEI'), range = '1d', data = null, asked = 0, list = [], quotes = new Map(), openChart = () => {}, seen = new Map(), shown = null, hovering = false;
+const INDIA = /^\^(NSEI|BSESN|NSEBANK|INDIAVIX)$/;
+let where = 'pulse', chosen = '^NSEI', range = '1d', data = null, asked = 0, list = [], quotes = new Map(), openChart = () => {}, seen = new Map(), shown = null, hovering = false, other = null;
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('paused');
 
-export function startPulse(indices, onopen) { list = indices; openChart = onopen; if (!list.some((x) => x.symbol === chosen)) chosen = list[0].symbol; $('pulse-open').addEventListener('click', () => openChart(chosen)); loadDays(); load(); new ResizeObserver(() => draw()).observe($('pulse-chart')); }
+export function startPulse(indices, onopen, key) { openChart = onopen; use(indices, key); $('pulse-open').addEventListener('click', () => openChart(chosen)); loadDays(); load(); new ResizeObserver(() => draw()).observe($('pulse-chart')); }
+// The strip and the chart follow the market chosen above them.
+function use(indices, key) { list = indices; where = key; chosen = store.get(key, null); if (!list.some((x) => x.symbol === chosen)) chosen = list[0].symbol; }
+export function switchPulse(indices, key) { use(indices, key); shown = null; strip(); head(); loadDays(); load(); }
+// Shows one that is not in the strip.
+export function pick(x) { chosen = x.symbol; other = x; shown = null; strip(); head(); load(); }
 export async function loadDays() {
   await Promise.all(list.map(async ({ symbol }) => { const r = await get('/api/chart', { symbol, range: '1d' }).catch(() => null); if (r?.candles.length) days.set(symbol, r.candles.map((c) => c.close)); }));
   strip();
@@ -40,7 +46,7 @@ function strip() {
   fill($('indices'), list.map(({ symbol, name }) => {
     const q = quotes.get(symbol), was = seen.get(symbol), moved = was && q?.price !== was ? (q.price > was ? 'went-up' : 'went-down') : null;
     if (q) seen.set(symbol, q.price);
-    return el('button', { type: 'button', class: moved, 'data-key': symbol, 'aria-pressed': String(symbol === chosen), onclick: () => { if ($('home').hidden) return openChart(symbol); chosen = symbol; store.set('pulse', symbol); shown = null; strip(); head(); load(); } },
+    return el('button', { type: 'button', class: moved, 'data-key': symbol, 'aria-pressed': String(symbol === chosen), onclick: () => { if ($('home').hidden) return openChart(symbol); chosen = symbol; store.set(where, symbol); shown = null; strip(); head(); load(); } },
       el('span', {}, name), el('b', {}, num(q?.price)), el('small', { class: tone(q?.change) }, pct(q?.changePct)), spark(symbol, tone(q?.change)));
   }));
 }
@@ -55,7 +61,7 @@ function count(to) {
   counting = requestAnimationFrame(step);
 }
 function head() {
-  const q = quotes.get(chosen), name = list.find((x) => x.symbol === chosen)?.name ?? chosen;
+  const q = quotes.get(chosen), name = list.find((x) => x.symbol === chosen)?.name ?? other?.name ?? chosen;
   $('pulse-name').textContent = name; if (q?.price !== shown) count(q?.price);
   $('pulse-change').className = `change ${tone(q?.change)}`; $('pulse-change').textContent = q ? `${signed(q.change)} (${pct(q.changePct)})` : '';
   fill($('pulse-facts'), q ? [['Open', q.open], ['High', q.high], ['Low', q.low], ['Prev. close', q.prevClose]].map(([k, v]) => el('div', {}, el('dt', {}, k), el('dd', {}, num(v)))) : []);
@@ -67,11 +73,11 @@ function draw(fresh) {
   if (!wide || !H) return;
   if (!data?.length) { box.replaceChildren(el('p', { class: 'none' }, data === null ? 'Loading chart…' : data === false ? 'The chart could not be loaded. Trying again in a minute.' : 'No prices for this range yet.')); return; }
   const q = quotes.get(chosen), pts = data.map((c) => [c.time, c.close]), one = range === '1d', late = q?.price ? q.time - pts.at(-1)[0] : 0;
-  if (one && late > 0 && istDate(q.time) !== istDate(pts.at(-1)[0])) { box.replaceChildren(el('p', { class: 'none' }, 'Waiting for today’s first prices.')); return; }
+  if (one && INDIA.test(chosen) && late > 0 && istDate(q.time) !== istDate(pts.at(-1)[0])) { box.replaceChildren(el('p', { class: 'none' }, 'Waiting for today’s first prices.')); return; }
   if (one && late > 0 && late < 1800) pts.push([q.time, q.price]);
   const base = one ? q?.prevClose ?? pts[0][1] : pts[0][1], values = pts.map((p) => p[1]), low = Math.min(...values, one ? base : Infinity), high = Math.max(...values, one ? base : -Infinity), room = (high - low || 1) * 0.08;
   // A trading day fills its width only when it is over.
-  const session = one && /^\^(NSEI|BSESN|NSEBANK|INDIAVIX)$/.test(chosen), slots = session ? 375 * 60 : null, right = 62, top = 10, foot = 24, px = wide - right;
+  const session = one && INDIA.test(chosen), slots = session ? 375 * 60 : null, right = 62, top = 10, foot = 24, px = wide - right;
   const X = (i) => (slots ? Math.min(1, (pts[i][0] - pts[0][0]) / slots) : i / Math.max(1, pts.length - 1)) * (px - 8), Y = (v) => top + ((high + room - v) / (high - low + room * 2)) * (H - top - foot);
   const way = pts.at(-1)[1] >= base ? 'up' : 'down', d = pts.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)} ${Y(p[1]).toFixed(1)}`).join(''), end = pts.length - 1, label = (t) => (one ? clock(t) : day(t));
   const ticks = [0, 1, 2, 3].map((k) => low + ((high - low) * k) / 3), dp = high < 200 ? 2 : 0;

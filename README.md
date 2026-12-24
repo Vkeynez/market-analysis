@@ -26,6 +26,11 @@ motion, and switch between light and dark. Your choices are remembered in that b
 - **Market strip:** NIFTY 50, SENSEX, BANK NIFTY, India VIX, USD/INR, Brent.
 - **Trading calls:** intraday shares, index options, expiry-day hero/zero, swing and
   long term, each with entry, stop, target and its backtest rating.
+  Tap a card to see why the call was made, when, how to trade it, and the profit and loss in rupees and percent.
+- **India or World:** the switch above the indices shows markets that trade through the night:
+  crypto, index futures, metals, energy, currencies, and GIFT Nifty when NSE gives its price.
+- **Market light and sources:** the top bar says if the Indian market is live or closed. The letters
+  beside it (Kite, Yahoo, Upstox, NSE) show which sources are answering; tap them for details.
 - **Paper-trading agent:** trades ₹5,00,000 of practice money on calls that meet your
   settings. It cannot place real orders.
 - **Backtest agent and ratings:** every setup rated A to D after costs, and re-tested on the
@@ -83,7 +88,8 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
 | `ANTHROPIC_API_KEY` | Claude picks which calls to take and gives reasons (paid, at most 40 requests a day) |
 | `KITE_CLI` | Path to Zerodha's `kite` program, for live prices. Run `kite auth login` first, each morning |
 
-With `KITE_CLI` set, the options you hold, the open expiry calls and the options close to their low of
+With `KITE_CLI` set, share and index prices come from Kite every few seconds, and Yahoo only fills in what Kite
+lacks. The options you hold, the open index-option calls, the open expiry calls and the options close to their low of
 the day ("Get ready") update about every two seconds, and a bounce is bought on the live turn. The card also
 shows what the one-minute check would have paid. If Claude picks the trades, its answer adds some seconds. `KITE_CLI=kite npm run kite` tests the connection.
 Without it they are one to two minutes old, because free sources publish option prices once a minute.
