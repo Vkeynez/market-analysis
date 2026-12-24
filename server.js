@@ -13,7 +13,7 @@ import { Agent } from './lib/agent.js';
 import { Checker } from './lib/checker.js';
 import { openStore } from './lib/store.js';
 import { ALL_SETUPS } from './lib/setups.js';
-import { EXPIRY_SETUPS } from './lib/expiry.js';
+import { EXPIRY_SETUPS, PAIR_SETUPS } from './lib/expiry.js';
 import { CONTEXT_IDEAS } from './lib/playbook.js';
 import { kiteQuotes, kiteOption, kiteOptions, withKite } from './lib/kite.js';
 
@@ -120,7 +120,7 @@ const api = {
   '/api/news': () => cached('news', 5 * MIN, provider.news),
   '/api/calls': async () => { engine.watch(); return engine.snapshot(); },
   '/api/paper': async () => paperView(),
-  '/api/ratings': async () => ({ setups: [...ALL_SETUPS, ...EXPIRY_SETUPS].map(({ rule, score, ...s }) => ({ ...s, rating: ratings.setups[s.id] ?? null })), hero: ratings.setups['hero:cheap'], ideas: CONTEXT_IDEAS, check: checker.view(), record: paper.record() }),
+  '/api/ratings': async () => ({ setups: [...ALL_SETUPS, ...EXPIRY_SETUPS, ...PAIR_SETUPS].map(({ rule, score, ...s }) => ({ ...s, rating: ratings.setups[s.id] ?? null })), hero: ratings.setups['hero:cheap'], ideas: CONTEXT_IDEAS, check: checker.view(), record: paper.record() }),
 };
 const done = (r) => { if (r?.ok === false) throw new Refused(r.error); return paperView(); };
 const actions = {

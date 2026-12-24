@@ -130,7 +130,7 @@ test('paper trades: size, one per call, costs, and limits', async () => {
 });
 test('settings take only known values', async () => {
   const { paper } = desk(); await paper.settings({ on: 'yes', kinds: ['swing', 'bad'], minGrade: 'Z', riskPct: 50, cash: 1e9 });
-  assert.deepEqual(paper.s.settings, { on: false, kinds: ['swing'], minGrade: 'C', riskPct: 0.5 }); assert.equal(paper.s.cash, START);
+  assert.deepEqual(paper.s.settings, { on: false, kinds: ['swing'], minGrade: 'C', riskPct: 0.5, both: true }); assert.equal(paper.s.cash, START);
 });
 test('the agent follows the rating limit, and Claude can only take or skip', async () => {
   const run = async (d, client) => { d.paper.s.settings = { ...d.paper.s.settings, on: true, kinds: ['intraday'] }; const a = new Agent({ engine: d.engine, paper: d.paper, ratings, client, now: () => toMs('2026-12-24', 600) }); await a.run(); return d.paper.s; };

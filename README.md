@@ -61,6 +61,8 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
 - About 70 setups were tested, so some B and C ratings will be chance.
 - Hero/zero covers NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY, each on its own expiry
   day. Signals come between 14:00 and 14:55 and trades are sold by 15:15 (`lib/expiry.js`).
+- Hero/zero paper trades also buy the opposite option unless you untick that in the agent's settings.
+  Both are sold when together they are worth 2.5 times their cost, or at 15:15. This lost money in testing too.
 - For SENSEX only the last traded price is free, so paper trades assume a 1% gap on each side of it.
 - Open interest by the minute is not public for past days, so "writers leaving" is shown but not rated.
 - The agent stops at a 2% loss in a day, holds at most 10 trades, and opens no day trade
