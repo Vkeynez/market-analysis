@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { parseConstituents } from '../lib/provider.js';
+import { EXPIRY_ONLY } from '../lib/feeds.js';
 
 const [dir, what] = process.argv.slice(2);
 const H = { 'User-Agent': 'market-analysis/0.1' };
@@ -39,12 +40,13 @@ if (what === 'nse') {
   const keys = parseConstituents(fs.readFileSync(new URL('../data/nifty50.csv', import.meta.url), 'utf8'));
   const isin = new Map(fs.readFileSync(new URL('../data/nifty50.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => { const c = l.trim().split(','); return [c[2], c[4]]; }));
   const list = [['NIFTY', 'NSE_INDEX|Nifty 50'], ...keys.map((k) => { const s = k.symbol.replace('.NS', ''); return [s, `NSE_EQ|${isin.get(s)}`]; })];
+  list.push(['BANKNIFTY', 'NSE_INDEX|Nifty Bank'], ...Object.entries(EXPIRY_ONLY).map(([s, x]) => [s, x.key, 'x5']));
   // Newest first, so a partial download still covers every share.
   for (let y = 2026, m = 12; y > 2023; m === 1 ? (y--, m = 12) : m--) {
     const mm = String(m).padStart(2, '0');
     const end = y === 2026 && m === 12 ? '23' : new Date(Date.UTC(y, m, 0)).getUTCDate();
-    for (const [name, key] of list) {
-      await save(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(key)}/minutes/5/${y}-${mm}-${end}/${y}-${mm}-01`, `${dir}/m5/${name}_${y}${mm}.json`);
+    for (const [name, key, folder = 'm5'] of list) {
+      await save(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(key)}/minutes/5/${y}-${mm}-${end}/${y}-${mm}-01`, `${dir}/${folder}/${name}_${y}${mm}.json`);
       await sleep(850);
     }
   }

@@ -11,7 +11,7 @@ import { Agent } from '../lib/agent.js';
 import { openStore } from '../lib/store.js';
 import { createAuth } from '../lib/auth.js';
 import { walkDay, walkSwing } from '../lib/setups.js';
-import { INDEX } from '../lib/feeds.js';
+import { INDEX, EXPIRY_ONLY } from '../lib/feeds.js';
 import { toMs, barTime, session, ist, prevTradingDay } from '../lib/clock.js';
 
 const HOLIDAYS = ['2026-12-25'], D = (n) => `2026-12-${n}`;
@@ -21,12 +21,12 @@ const quiet = console.error; test.before(() => { console.error = () => {}; }); t
 
 // The real engine with one share, a made-up source and a clock we move.
 function live({ fail = () => false, published = () => true, move = () => 100 } = {}) {
-  const c = { now: 0 }, name = (key) => (key === INDEX.NIFTY.key ? 'NIFTY' : key === INDEX.BANKNIFTY.key ? 'BANKNIFTY' : 'AAA');
+  const c = { now: 0 }, name = (key) => (key === INDEX.NIFTY.key ? 'NIFTY' : key === INDEX.BANKNIFTY.key ? 'BANKNIFTY' : Object.keys(EXPIRY_ONLY).find((s) => EXPIRY_ONLY[s].key === key) ?? 'AAA');
   const source = {
     holidays: async () => HOLIDAYS, lotSizes: async () => ({}), fiiDii: async () => ({}), participants: async () => ({}), buildUp: async () => ({}),
     past5: async (key) => { if (fail(name(key), 'past', c.now)) throw new Error('down'); return dates.filter((d) => published(d, c.now)).flatMap((d, k) => bars(d, 75, () => 100 + k)); },
     today5: async (key) => { const s = ist(c.now), n = Math.min(75, Math.floor((s.minutes - 555) / 5) + 1); if (fail(name(key), 'today', c.now)) throw new Error('down'); return n > 0 ? bars(s.date, n, (i) => move(name(key), i)) : []; },
-    expiries: async () => [D(29)], chain: async (symbol, expiry) => ({ symbol, expiry, time: c.now, spot: 100, rows: [{ strike: 100, CE: { oi: 1, doi: 1, bid: 5, ask: 5.02, last: 5 }, PE: { oi: 1, doi: 1, bid: 5, ask: 5.02, last: 5 } }] }),
+    expiries: async () => [D(29)], sensexOptions: async () => ({ expiry: D(31), lot: 20, keys: new Map() }), chain: async (symbol, expiry) => ({ symbol, expiry, time: c.now, spot: 100, rows: [{ strike: 100, CE: { oi: 1, doi: 1, bid: 5, ask: 5.02, last: 5 }, PE: { oi: 1, doi: 1, bid: 5, ask: 5.02, last: 5 } }] }),
   };
   const engine = new Engine({ shares: [{ symbol: 'AAA.NS', isin: 'X', name: 'AAA' }], universe: [], ratings: { setups: {} }, source, now: () => c.now });
   engine.keepOn = true;

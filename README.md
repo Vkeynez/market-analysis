@@ -50,8 +50,12 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
 - Option results use modelled prices (Black-Scholes with India VIX), because past option
   prices by the minute are not public.
 - About 70 setups were tested, so some B and C ratings will be chance.
-- Hero/zero covers NIFTY expiries only. SENSEX (BSE) has no free option chain.
-- The agent stops at a 2% loss in a day, holds at most 10 trades, and opens no day trade after 14:45.
+- Hero/zero covers NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY, each on its own expiry
+  day. Signals come between 14:00 and 14:55 and trades are sold by 15:15 (`lib/expiry.js`).
+- For SENSEX only the last traded price is free, so paper trades assume a 1% gap on each side of it.
+- Open interest by the minute is not public for past days, so "writers leaving" is shown but not rated.
+- The agent stops at a 2% loss in a day, holds at most 10 trades, and opens no day trade
+  after 14:45 (14:55 for hero/zero).
 
 `node research/replay.mjs <data folder>` runs past days through the live engine and agent.
 

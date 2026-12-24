@@ -11,7 +11,7 @@ const STATUS = { open: 'Open', new: 'New: buy at the next open', target: 'Hit ta
 const SECTIONS = [
   ['intraday', 'Intraday shares', 'NIFTY 50 shares, closed by 15:10 the same day.'],
   ['options', 'Index options', 'NIFTY and BANK NIFTY direction, using an at-the-money option with at least three days left.'],
-  ['hero', 'Expiry day: hero or zero', 'Cheap NIFTY options on expiry day.'],
+  ['hero', 'Expiry day: hero or zero', 'NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY options on the day they expire. Signals from 14:00 to 14:55, sold by 15:15.'],
   ['swing', 'Swing trades', 'NIFTY 200 shares, held for up to 20 trading days.'],
   ['long', 'Long term', ''],
 ];
@@ -36,7 +36,7 @@ function card(c) {
   const canTrade = !over && !failed && calls.session.state === 'open' && calls.current?.live;
   const rows = o
     ? over && c.kind !== 'hero' ? [['Index entry', num(c.entry)], ['Index stop', num(c.stop)], ['Index target', num(c.target)]]
-      : [['Option price', o.bid && o.ask ? `${rs(o.bid)} to ${rs(o.ask)}` : rs(o.last)], ...(c.kind === 'hero' ? [['Sell half or more at', rs(c.target)], ['Can lose', `${rs(o.ask * o.lot, 0)} a lot, all of it`]]
+      : [['Option price', o.bid && o.ask && !o.estimated ? `${rs(o.bid)} to ${rs(o.ask)}` : `${rs(o.last)}${o.estimated ? ' (last trade)' : ''}`], ...(c.kind === 'hero' ? [['Bought at', rs(c.entry)], ['Sell at', rs(c.target)], ...(c.stop ? [['Stop', rs(c.stop)]] : []), ['Can lose', `${rs(c.entry * o.lot, 0)} a lot, all of it`]]
       : [['Index entry', num(c.entry)], ['Index stop', `${num(c.stop)}${o.stop ? ` (option about ${rs(o.stop)})` : ''}`], ['Index target', `${num(c.target)}${o.target ? ` (option about ${rs(o.target)})` : ''}`], ['Lot', `${o.lot}, about ${rs((o.ask ?? o.last) * o.lot, 0)}`]])]
     : [['Entry', rs(c.entry)], ['Stop', rs(c.stop)], ['Target', rs(c.target)], ['Last price', rs(c.last)]];
   const when = c.kind === 'swing' ? `Signal on ${isoDay(c.date)}` : `${c.time}${c.exitTime ? ` to ${c.exitTime}` : ''}`;
@@ -45,6 +45,7 @@ function card(c) {
       el('p', {}, el('b', { class: c.side > 0 ? 'up' : 'down' }, c.sideName), o ? ` ${optionName(o)}` : '')), chip(c.grade)),
     pairs(rows),
     el('p', { class: 'note' }, `${c.setup}. ${c.how}${c.status === 'new' ? ' These prices use the last close: if it opens elsewhere, move the stop and target by the same amount.' : ''}`),
+    c.writers && el('p', { class: 'note' }, `Open ${o.type === 'CE' ? 'calls' : 'puts'} near the price ${c.writers.change < 0 ? 'fell' : 'rose'} ${num(Math.abs(c.writers.change) * 100, 1)}% in ${c.writers.minutes} minutes before the signal${c.writers.change <= -0.02 ? ': writers were leaving' : ''}. Not backtested.`),
     el('div', { class: 'foot' }, el('span', {}, `${when} · `, el('b', { class: over ? tone(c.r) : '' }, STATUS[c.status]), c.r != null && c.status !== 'new' ? el('span', { class: tone(c.r) }, ` ${signed(c.r, 1)} × risk`) : ''),
       held ? el('b', {}, 'In paper account') : canTrade ? el('button', { type: 'button', class: 'act', 'data-key': `t${c.id}`, disabled: busy.has(c.id), onclick: () => act(c.id, '/api/paper/trade', { call: c.id }) }, 'Paper trade') : ''),
     said(c.id));
@@ -59,8 +60,9 @@ function group(id, title, sub) {
   let empty = id === 'hero' ? x.note : `No call right now.${bad ? ` ${bad} ${bad === 1 ? 'signal is' : 'signals are'} hidden because ${bad === 1 ? 'its setup' : 'their setups'} lost money in testing.` : ''}`;
   const loaded = id === 'swing' ? calls.loaded.daily : calls.loaded.day, down = problemOf(id === 'swing' ? ['Daily prices'] : ['Prices', 'Earlier prices']);
   if (!loaded) empty = down ? 'Prices could not be loaded, so there are no calls to show. Trying again.' : 'Loading prices…';
-  if (id === 'hero' && x.nextExpiry) empty += ` The next is on ${isoDay(x.nextExpiry)}.`;
-  const odds = id === 'hero' && x.odds && `In testing, ${share(x.odds.worthless)} of NIFTY options bought at ₹5–20 on expiry morning ended worthless; ${share(x.odds.x5)} touched five times their price at some point. Buying all of them lost ${share(-calls.heroAvg)} on average.`;
+  if (id === 'hero' && !x.today?.length && x.next?.length) empty += ` Next: ${x.next.filter((n) => n.date === x.next[0].date).map((n) => n.name).join(', ')} on ${isoDay(x.next[0].date)}.`;
+  const tested = id === 'hero' && ratings ? ratings.setups.filter((s) => s.kind === 'hero' && s.rating?.trades).map((s) => s.rating.avg * 100) : [];
+  const odds = tested.length > 0 && `In testing, all ${tested.length} ways of trading this window ${Math.max(...tested) < 0 ? `lost money: ${num(-Math.max(...tested), 0)}% to ${num(-Math.min(...tested), 0)}% of the option price per trade on average` : `averaged ${pct(Math.min(...tested), 0)} to ${pct(Math.max(...tested), 0)} per trade`}.`;
   return el('section', { class: 'group' }, el('h3', {}, title, list.length ? el('span', { class: 'dim' }, ` ${list.length}`) : ''), el('p', { class: 'note' }, sub),
     odds && el('p', { class: 'note' }, odds),
     list.length ? el('ul', { class: 'cards' }, shown.map(card)) : el('p', { class: 'empty' }, empty),
@@ -98,6 +100,7 @@ function drawAgent() {
       el('label', {}, 'Lowest rating to trade', el('select', { 'data-key': 'grade', onchange: (e) => set({ minGrade: e.target.value }) }, ['A', 'B', 'C', 'D'].map((g) => el('option', { value: g, selected: g === s.minGrade }, g === 'D' ? 'D (lost in testing)' : g)))),
       el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`))))),
     paper.storeError && el('p', { class: 'say', role: 'alert' }, `The account is not being saved: ${paper.storeError}`),
+    s.kinds.includes('hero') && el('p', { class: 'note' }, 'Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account.'),
     said('settings'),
     el('h3', {}, 'Open trades'),
     paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${num(p.qty, 0)} at ${rs(p.entry)}, now ${rs(p.last)}. ${p.reason}`), said(p.id)), el('b', { class: tone(p.pnl) }, money(p.pnl)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
@@ -152,7 +155,7 @@ function draw() { drawCalls(); drawAgent(); }
 
 const calm = async (job) => { try { await job(); } catch { /* the next try is scheduled */ } };
 async function loadCalls() {
-  try { const [c, p] = await Promise.all([get('/api/calls'), get('/api/paper')]); calls = c; paper = p; calls.heroAvg = ratings?.hero?.avg ?? 0; failed = null; loadedAt = Date.now(); drawSignals(); }
+  try { const [c, p] = await Promise.all([get('/api/calls'), get('/api/paper')]); calls = c; paper = p; failed = null; loadedAt = Date.now(); drawSignals(); }
   catch (e) { failed = e.message; }
   draw();
   const wait = failed ? 10_000 : !calls?.updated || !calls.calls.long ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;

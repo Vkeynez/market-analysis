@@ -114,7 +114,7 @@ test('paper trades: size, one per call, costs, and limits', async () => {
   assert.match((await d.paper.open(d.call, { by: 'you' })).error, /already traded/);
   const late = desk(); late.engine.last = 101; assert.match((await late.paper.open(late.call, {})).error, /moved too far/);
   const closed = desk(); closed.at(940); assert.match((await closed.paper.open(closed.call, {})).error, /closed/);
-  const evening = desk(); evening.at(890); assert.match((await evening.paper.open(evening.call, {})).error, /14:45/);
+  const evening = desk(); evening.at(890); assert.match((await evening.paper.open(evening.call, {})).error, /too late/);
   const loser = desk(); loser.paper.s.cash = START * 0.97; assert.match((await loser.paper.open(loser.call, {})).error, /Down 2%/);
 });
 test('settings take only known values', async () => {
