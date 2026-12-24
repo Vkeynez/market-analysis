@@ -158,6 +158,13 @@ function drawRatings() {
   ]);
 }
 // ---- cards on the board ----
+const NAMES = { BANKNIFTY: 'BANK NIFTY', FINNIFTY: 'FIN NIFTY', MIDCPNIFTY: 'MIDCAP NIFTY' };
+// Counts down to the expiry window every second, on the market's clock.
+function tick() {
+  const s = (Date.now() / 1000 + 19800) % 86400;
+  for (const x of document.querySelectorAll('[data-until]')) { const d = Math.floor(x.dataset.until * 60 - s), z = (v) => String(v).padStart(2, '0'); x.textContent = d > 0 ? `${x.dataset.words} ${d >= 3600 ? `${Math.floor(d / 3600)}:` : ''}${z(Math.floor(d / 60) % 60)}:${z(d % 60)}` : 'Expires today'; }
+}
+setInterval(tick, 1000);
 const pill = (n) => [money(n), tone(n)];
 const optionShort = (c) => `${c.name} ${num(c.option.strike, 0)} ${c.option.type === 'CE' ? 'call' : 'put'}`;
 const outcome = (c) => (c.status === 'open' ? (c.r == null ? 'Open' : `${signed(Math.round(c.r * 10) / 10 || 0, 1)} × risk`) : STATUS[c.status]);
@@ -165,24 +172,26 @@ function drawTiles() {
   const alert = $('calls-alert'), cur = calls?.current, stale = cur?.live && cur.ageMin > 10;
   alert.hidden = !(failed || stale || (calls && Object.keys(calls.problems).length)); alert.textContent = alert.hidden ? '' : failed && !calls ? `${failed} Trying again.` : $('calls-when').textContent;
   if (paper) tile('paper', { big: rs(paper.equity, 0), pill: pill(paper.today), sub: paper.settings.on ? `Agent is on, trading ${paper.settings.kinds.map((k) => KINDS[k].toLowerCase()).join(', ')}` : 'Agent is off',
-    rows: paper.positions.slice(0, 5).map((p) => [p.option ? optionShort(p) : p.name, money(p.pnl), tone(p.pnl)]), more: paper.positions.length ? `${paper.positions.length} open ${paper.positions.length === 1 ? 'trade' : 'trades'}, ${paper.closedCount} finished` : `No open trades, ${paper.closedCount} finished` });
-  if (ratings) { const n = (g) => ratings.setups.filter((s) => s.rating?.grade === g).length; tile('ratings', { big: `${n('A') + n('B')} of ${ratings.setups.length}`, sub: 'setups made money in testing', rows: ['A', 'B', 'C', 'D'].map((g) => [`Rated ${g}`, String(n(g))]) }); }
+    art: { start: paper.start, points: [...paper.curve.slice(-40, -1).map((x) => x.equity), paper.equity].map((x) => Math.round(x / 50) * 50) },
+    rows: paper.positions.slice(0, 4).map((p) => [p.option ? optionShort(p) : p.name, money(p.pnl), tone(p.pnl)]), more: paper.positions.length ? `${paper.positions.length} open ${paper.positions.length === 1 ? 'trade' : 'trades'}, ${paper.closedCount} finished` : `No open trades, ${paper.closedCount} finished` });
+  if (ratings) { const n = (g) => ratings.setups.filter((s) => s.rating?.grade === g).length; tile('ratings', { big: `${n('A') + n('B')} of ${ratings.setups.length}`, sub: 'setups made money in testing', art: { counts: ['A', 'B', 'C', 'D'].map(n) }, more: `D means it lost money. ${n('D')} did.` }); }
   if (!calls) return;
   const { hero, options, intraday, swing, long } = calls.calls, good = (x) => x.filter((c) => !lost(c)), open = (x) => x.filter((c) => ['open', 'new'].includes(c.status));
   const wait = calls.loaded.day ? null : { sub: 'Loading prices…' };
-  const now = new Date(calls.now + 19800e3), at = Math.min(100, Math.max(0, ((now.getUTCHours() * 60 + now.getUTCMinutes() - 555) / 375) * 100));
-  const next = hero.next?.[0], who = hero.today?.length ? hero.today.map((s) => (s === 'BANKNIFTY' ? 'BANK NIFTY' : s === 'FINNIFTY' ? 'FIN NIFTY' : s === 'MIDCPNIFTY' ? 'MIDCAP NIFTY' : s)).join(', ') : null;
-  tile('hero', { big: who ?? (next ? isoDay(next.date) : null), pill: who ? [hero.calls.length ? `${open(hero.calls).length} open` : 'Expires today'] : next ? ['Next expiry'] : null, sub: hero.note,
-    art: who && el('div', { class: 'clock', role: 'img', 'aria-label': 'Trading day from 9:15 to 15:30, with the signal window from 14:00 to 14:55' }, el('i', { class: 'window' }), calls.session.state === 'open' && el('i', { class: 'now', style: { left: `${at}%` } }), el('span', {}, '9:15'), el('span', { class: 'w' }, '14:00 to 14:55'), el('span', {}, '15:30')),
-    rows: hero.calls.slice(0, 4).map((c) => [optionShort(c), outcome(c)]), more: 'Every way of trading this window lost money in testing' });
-  const o = good(options), n = calls.context.NIFTY, c = n?.chain;
-  tile('options', wait ?? { big: `${open(o).length} open`, pill: [`${o.length} today`], sub: 'Calls on NIFTY and BANK NIFTY rated C or better', rows: o.slice(0, 5).map((x) => [x.option ? optionShort(x) : x.name, outcome(x)]), more: o.length ? null : 'No call yet today' });
+  const now = new Date(calls.now + 19800e3), at = Math.min(375, Math.max(0, now.getUTCHours() * 60 + now.getUTCMinutes() - 555)), openNow = calls.session.state === 'open';
+  const next = hero.next?.[0], who = hero.today?.length ? hero.today.map((s) => NAMES[s] ?? s).join(', ') : null, left = who && openNow && at < 285 ? 840 : who && openNow && at < 340 ? 895 : null;
+  tile('hero', { big: who ?? (next ? isoDay(next.date) : null), pill: left ? [el('span', { 'data-until': left, 'data-words': left === 840 ? 'Opens in' : 'Closes in' }, '…')] : who ? ['Expires today'] : next ? ['Next expiry'] : null, sub: hero.note,
+    art: { expiry: Boolean(who), at: who ? at : 0, open: openNow, next: next && isoDay(next.date) },
+    rows: hero.calls.slice(0, 3).map((c) => [optionShort(c), outcome(c)]), more: 'Every way of trading this window lost money in testing' }); tick();
+  const o = good(options), n = calls.context.NIFTY, c = n?.chain, place = (x, v) => Math.min(1, Math.max(0, (v - x.stop) / (x.target - x.stop)));
+  tile('options', wait ?? { big: `${open(o).length} open`, pill: [`${o.length} today`], sub: 'Calls on NIFTY and BANK NIFTY rated C or better',
+    art: o.length ? { list: o.slice(0, 5).map((x) => ({ name: x.option ? optionShort(x) : x.name, state: x.status, from: Math.round(place(x, x.entry) * 100) / 100, at: x.status === 'target' ? 1 : x.status === 'stop' ? 0 : Math.round(place(x, x.last) * 100) / 100, result: outcome(x) })) } : null, more: o.length ? 'The white mark is where the index was when the call came.' : 'No call yet today' });
   const best = good(intraday), count = (s) => intraday.filter((x) => x.status === s).length;
-  tile('intraday', wait ?? { big: best.length ? `${open(best).length} open` : 'No trade', pill: [`${intraday.length} signals`], sub: best.length ? 'Calls rated C or better' : 'Today\'s signals all come from setups that lost money in testing', rows: best.length ? best.slice(0, 5).map((x) => [`${x.time} ${x.name}`, outcome(x)]) : [['Reached target', String(count('target'))], ['Hit stop', String(count('stop'))], ['Still open', String(count('open'))]] });
-  const sw = good(swing); tile('swing', calls.loaded.daily ? { big: `${sw.filter((x) => x.status === 'new').length} new`, pill: [`${open(sw).length} open`], sub: 'Rated C or better, held for days to weeks', rows: sw.slice(0, 5).map((x) => [x.name, x.status === 'new' ? 'New' : outcome(x)]) } : { sub: 'Loading a year of prices…' });
-  tile('long', long ? { big: `${long.count} shares`, pill: [`Rated ${long.grade}`], sub: long.setup, rows: long.rows.slice(0, 5).map((x) => [x.name, pct(x.yearReturn * 100, 0), tone(x.yearReturn)]), more: 'Rise over the 11 months used for the ranking' } : { sub: 'Loading a year of prices…' });
+  tile('intraday', wait ?? { big: best.length ? `${open(best).length} open` : 'No trade', pill: [`${intraday.length} signals`], sub: best.length ? 'Calls rated C or better' : 'Today\'s signals all come from setups that lost money in testing', art: intraday.length ? { target: count('target'), stop: count('stop'), open: intraday.length - count('target') - count('stop') } : null, rows: intraday.length ? [['Reached target', String(count('target')), '', 'won'], ['Hit stop', String(count('stop')), '', 'lost'], ['Still open', String(count('open')), '', 'on']] : [] });
+  const sw = good(swing), hung = open(sw).filter((x) => x.status === 'open').slice(0, 5); tile('swing', calls.loaded.daily ? { big: `${sw.filter((x) => x.status === 'new').length} new`, pill: [`${open(sw).length} open`], sub: 'Rated C or better, held for days to weeks', art: hung.length ? { list: hung.map((x) => Math.round(x.r * 20) / 20) } : null, rows: [...sw.filter((x) => x.status === 'new').slice(0, 1), ...hung].slice(0, 4).map((x) => [x.name, x.status === 'new' ? 'New' : outcome(x)]) } : { sub: 'Loading a year of prices…' });
+  tile('long', long ? { big: `${long.count} shares`, pill: [`Rated ${long.grade}`], sub: long.setup, art: { list: long.rows.map((x) => Math.round(x.yearReturn * 100) / 100) }, rows: long.rows.slice(0, 4).map((x) => [x.name, pct(x.yearReturn * 100, 0), tone(x.yearReturn)]), more: 'Rise over the 11 months used for the ranking' } : { sub: 'Loading a year of prices…' });
   const f = calls.context.flows;
-  tile('chain', c ? { big: num(c.pcr), pill: ['Put/call ratio'], sub: `NIFTY options to ${isoDay(c.expiry)}`, rows: [['Most call interest at', num(c.callWall, 0)], ['Most put interest at', num(c.putWall, 0)], ['Max pain', num(c.maxPain, 0)], ...(f ? [[`Foreign investors, ${isoDay(f.date)}`, `${signed(f.fii, 0)} cr`, tone(f.fii)], ['Domestic institutions', `${signed(f.dii, 0)} cr`, tone(f.dii)]] : [])] } : { sub: 'Loading the option chain…' });
+  tile('chain', c ? { big: num(n.last, 0), pill: [`Put/call ${num(c.pcr)}`], sub: `NIFTY between the option writers, to ${isoDay(c.expiry)}`, art: c.putWall && c.callWall ? { put: c.putWall, call: c.callWall, spot: Math.round(n.last / 5) * 5, pain: c.maxPain ?? n.last } : null, rows: [['Max pain, the flag', num(c.maxPain, 0)], ...(f ? [[`Foreign investors, ${isoDay(f.date)}`, `${signed(f.fii, 0)} cr`, tone(f.fii)], ['Domestic institutions', `${signed(f.dii, 0)} cr`, tone(f.dii)]] : [])] } : { sub: 'Loading the option chain…' });
 }
 function draw() { drawCalls(); drawAgent(); drawTiles(); }
 

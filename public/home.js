@@ -1,5 +1,6 @@
 // The board of cards, and the full view a card grows into when tapped.
 import { $, el, fill, store } from '/dom.js';
+import { PICTURES } from '/pictures.js';
 
 // id: [title, the section it opens, the kind of call shown there]
 export const TILES = {
@@ -18,26 +19,43 @@ function toggle(list, on) {
 const label = () => { const all = small.size === ids.length; $('fold').textContent = all ? 'Expand all' : 'Collapse all'; };
 $('fold').addEventListener('click', () => toggle(ids, small.size !== ids.length));
 
-for (const id of ids) $('home').append(el('article', { class: 'tile', id: `t-${id}` }));
-// c: { pill: [text, tone], big, sub, art, rows: [[left, right, tone]], more }
+const parts = new Map(), drawn = new Map();
+for (const id of ids) {
+  const p = { text: el('div', { class: 'tile-text' }), art: el('div', { class: 'art' }), foot: el('div', { class: 'tile-foot' }) };
+  parts.set(id, p); $('home').append(el('article', { class: 'tile', id: `t-${id}` }, p.text, p.art, p.foot));
+}
+// c: { pill: [text, tone], big, sub, art, rows: [[left, right, tone, mark]], more }, where art is the picture's data.
 export function tile(id, c) { content.set(id, c); if (!$('home').hidden) draw(id); }
 function draw(id) {
-  const node = $(`t-${id}`), c = content.get(id) ?? { sub: 'Loading…' }, tiny = small.has(id), name = TILES[id][0], body = !tiny && (c.art || c.rows?.length || c.more);
+  const node = $(`t-${id}`), p = parts.get(id), c = content.get(id) ?? { sub: 'Loading…' }, tiny = small.has(id), name = TILES[id][0];
   node.classList.toggle('small', tiny);
-  fill(node, [
+  fill(p.text, [
     el('div', { class: 'tile-top' }, el('h2', {}, el('button', { type: 'button', class: 'hit', 'data-key': `o${id}`, onclick: () => go(id) }, name)),
       el('button', { type: 'button', class: 'fold', 'data-key': `f${id}`, 'aria-expanded': String(!tiny), 'aria-label': `${tiny ? 'Expand' : 'Collapse'} ${name}`, onclick: () => toggle([id], !tiny) })),
     el('div', { class: 'tile-main' }, c.big != null && el('b', { class: 'big' }, c.big), c.pill && el('span', { class: `pill ${c.pill[1] ?? ''}` }, c.pill[0])),
-    c.sub && el('p', { class: `sub ${c.subTone ?? ''}` }, c.sub),
-    body && el('div', { class: 'tile-body' }, c.art, c.rows?.length > 0 && el('ul', {}, c.rows.map(([a, b, t]) => el('li', {}, el('span', {}, a), b != null && el('b', { class: t }, b)))), c.more && el('p', { class: 'tile-more' }, c.more)),
+    c.sub && el('p', { class: 'sub' }, c.sub),
   ]);
+  const key = c.art ? JSON.stringify(c.art) : '';
+  if (drawn.get(id) !== key) { // the picture is left alone, and keeps moving, until its numbers change
+    if (key && !drawn.get(id)) { node.classList.add('fresh'); setTimeout(() => node.classList.remove('fresh'), 2200); }
+    drawn.set(id, key); p.art.style.setProperty('--t', `${-performance.now() / 1000}s`);
+    p.art.replaceChildren(...(key ? [PICTURES[id](c.art)] : []));
+  }
+  p.art.hidden = !key;
+  fill(p.foot, tiny ? [] : [c.rows?.length > 0 && el('ul', {}, c.rows.map(([a, b, t, mark]) => el('li', {}, el('span', {}, mark && el('i', { class: `key ${mark}` }), a), b != null && el('b', { class: t }, b)))), c.more && el('p', { class: 'tile-more' }, c.more)]);
 }
+
+// ---- moving pictures can be paused ----
+let paused = store.get('paused', false);
+function motion() { document.documentElement.classList.toggle('paused', paused); $('motion').textContent = paused ? 'Play motion' : 'Pause motion'; }
+$('motion').hidden = still(); motion();
+$('motion').addEventListener('click', () => { paused = !paused; store.set('paused', paused); motion(); });
 
 // ---- opening and closing ----
 let at = null, scrolled = 0;
 function show(id) {
   const was = at; at = id;
-  $('home').hidden = $('fold').hidden = Boolean(id); $('sheet').hidden = !id;
+  $('home').hidden = $('fold').hidden = Boolean(id); $('sheet').hidden = !id; $('sheet').dataset.card = id ?? '';
   if (!id) { ids.forEach(draw); scrollTo(0, scrolled); if (was) $(`t-${was}`).querySelector('.hit').focus({ preventScroll: true }); return; }
   const [name, section, kind] = TILES[id];
   $('sheet-title').textContent = name;
