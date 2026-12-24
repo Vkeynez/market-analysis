@@ -36,11 +36,13 @@ function card(c) {
   const o = c.option, held = paper?.positions.some((p) => p.callId === c.id), over = !['open', 'new'].includes(c.status);
   const canTrade = !over && !failed && calls.session.state === 'open' && calls.current?.live;
   const both = c.kind === 'hero' && paper?.settings.both, two = both && c.other;
-  const rows = two ? [['Option price', `${rs(o.last)}${o.estimated ? ' (last trade)' : ''}`], ['Bought at', rs(c.entry)], ['Opposite option', `${optionShort(c.other).trim()} at ${rs(c.other.entry)}`], ['Sell both at', `${rs(c.other.sellAt)} together`], ['Can lose', `${rs((c.entry + c.other.entry) * o.lot, 0)} a lot of each, all of it`]] : o
+  const rows = two ? [[over ? 'Price at the end' : 'Option price', `${rs(o.last)}${o.estimated ? ' (last trade)' : ''}`], ['Price at signal', rs(c.entry)], ['Opposite option', `${optionShort(c.other).trim()} at ${rs(c.other.entry)}`], ['Target for both', `${rs(c.other.sellAt)} together`], ['Can lose', `${rs((c.entry + c.other.entry) * o.lot, 0)} a lot of each, all of it`]] : o
     ? over && c.kind !== 'hero' ? [['Index entry', num(c.entry)], ['Index stop', num(c.stop)], ['Index target', num(c.target)]]
-      : [['Option price', o.bid && o.ask && !o.estimated ? `${rs(o.bid)} to ${rs(o.ask)}` : `${rs(o.last)}${o.estimated ? ' (last trade)' : ''}`], ...(c.kind === 'hero' ? [['Bought at', rs(c.entry)], ['Sell at', rs(c.target)], ...(c.stop ? [['Stop', rs(c.stop)]] : []), ['Can lose', `${rs(c.entry * o.lot, 0)} a lot, all of it`]]
+      : [[over ? 'Price at the end' : 'Option price', o.bid && o.ask && !o.estimated ? `${rs(o.bid)} to ${rs(o.ask)}` : `${rs(o.last)}${o.estimated ? ' (last trade)' : ''}`], ...(c.kind === 'hero' ? [['Price at signal', rs(c.entry)], [c.status === 'target' ? 'Target, reached' : over ? 'Target, not reached' : 'Target', rs(c.target)], ...(c.stop ? [['Stop', rs(c.stop)]] : []), ['Can lose', `${rs(c.entry * o.lot, 0)} a lot, all of it`]]
       : [['Index entry', num(c.entry)], ['Index stop', `${num(c.stop)}${o.stop ? ` (option about ${rs(o.stop)})` : ''}`], ['Index target', `${num(c.target)}${o.target ? ` (option about ${rs(o.target)})` : ''}`], ['Lot', `${o.lot}, about ${rs((o.ask ?? o.last) * o.lot, 0)}`]])]
     : [['Entry', rs(c.entry)], ['Stop', rs(c.stop)], ['Target', rs(c.target)], ['Last price', rs(c.last)]];
+  const done = paper?.closed.filter((p) => p.callId === c.id) ?? [], made = done.reduce((t, p) => t + p.pnl, 0);
+  const mine = c.kind === 'hero' && paper && !held && (done.length ? [el('b', {}, 'Your paper account traded this: '), el('b', { class: tone(made) }, money(made))] : over ? ['Signal only. Your paper account has no trade on it.'] : null);
   const when = c.kind === 'swing' ? `Signal on ${isoDay(c.date)}` : `${c.time}${c.exitTime ? ` to ${c.exitTime}` : ''}`;
   return el('li', { class: `call${over ? ' over' : ''}` },
     el('div', { class: 'top' }, el('div', {}, c.symbol.endsWith('.NS') ? el('button', { class: 'name', type: 'button', 'data-key': `n${c.id}`, onclick: () => document.dispatchEvent(new CustomEvent('open-share', { detail: c.symbol })) }, c.name) : el('b', { class: 'name' }, c.name),
@@ -50,6 +52,7 @@ function card(c) {
     c.writers && el('p', { class: 'note' }, `Open ${o.type === 'CE' ? 'calls' : 'puts'} near the price ${c.writers.change < 0 ? 'fell' : 'rose'} ${num(Math.abs(c.writers.change) * 100, 1)}% in ${c.writers.minutes} minutes before the signal${c.writers.change <= -0.02 ? ': writers were leaving' : ''}. Not backtested.`),
     el('div', { class: 'foot' }, el('span', {}, `${when} · `, el('b', { class: over ? tone(c.r) : '' }, STATUS[c.status]), c.r != null && c.status !== 'new' ? el('span', { class: tone(c.r) }, ` ${signed(c.r, 1)} × risk`) : ''),
       held ? el('b', {}, 'In paper account') : canTrade && (!both || two) ? el('button', { type: 'button', class: 'act', 'data-key': `t${c.id}`, disabled: busy.has(c.id), onclick: () => act(c.id, '/api/paper/trade', { call: c.id }) }, two ? 'Paper trade both' : 'Paper trade') : ''),
+    mine && el('p', { class: 'note' }, mine),
     said(c.id));
 }
 
