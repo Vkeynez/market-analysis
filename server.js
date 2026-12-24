@@ -150,7 +150,6 @@ function stream(url, req, res) {
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const MOUNTS = [
   ['/vendor/charts/', 'node_modules/lightweight-charts/dist/'],
-  ['/vendor/font/', 'node_modules/@fontsource-variable/ibm-plex-sans/'],
   ['/lib/analysis.js', 'lib/analysis.js'],
   ['/', 'public/'],
 ];

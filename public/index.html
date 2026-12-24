@@ -1,31 +1,38 @@
 <!doctype html>
-<html lang="en-IN">
+<html lang="en-IN" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Indian market analysis</title>
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/vendor/font/wght.css">
 <link rel="stylesheet" href="/style.css">
 </head>
 <body>
+<nav id="menu" aria-label="Sections"></nav>
+<div id="page">
 <header>
   <h1>Market analysis</h1>
   <div class="search" role="search">
-    <input id="q" type="search" placeholder="Search any NSE or BSE share" aria-label="Search shares" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
+    <input id="q" type="search" placeholder="Search NSE or BSE" aria-label="Search shares" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
     <ul id="hits" role="listbox" aria-label="Search results" hidden></ul>
   </div>
-  <button id="fold" type="button" class="act">Collapse all</button>
-  <button id="motion" type="button" class="act">Pause motion</button>
   <p id="status" role="status">Connecting…</p>
+  <div class="tools"><button id="fold" type="button"></button><button id="motion" type="button"></button><button id="theme" type="button"></button></div>
 </header>
 <p id="problem" role="alert" hidden></p>
-
-<section id="indices" aria-label="Market overview"></section>
 <p id="calls-alert" role="alert" hidden></p>
-
 <main>
-<div id="home"></div>
+<div id="home">
+  <section id="indices" aria-label="Indices"></section>
+  <article id="pulse" aria-labelledby="pulse-name">
+    <div class="pulse-top">
+      <div><h2 id="pulse-name">NIFTY 50</h2><p class="now-price"><b id="pulse-price">–</b> <span id="pulse-change"></span></p></div>
+      <div class="pulse-side"><div id="pulse-ranges" class="seg" role="group" aria-label="Chart range"></div><button id="pulse-open" type="button">Full analysis</button></div>
+    </div>
+    <div id="pulse-chart"></div>
+    <dl id="pulse-facts"></dl>
+  </article>
+</div>
 <div id="sheet" hidden>
   <div class="sheet-head"><h2 id="sheet-title" tabindex="-1"></h2><button id="close" type="button" class="act">Back</button></div>
   <div id="sheet-body">
@@ -98,13 +105,14 @@
     <div class="scroll" tabindex="0" role="region" aria-label="NIFTY 50 shares"><table><thead><tr id="cols"></tr></thead><tbody id="rows"></tbody></table></div>
   </section>
 
-<section id="market" aria-labelledby="sec-h"><h2 id="sec-h">Sectors and segments today</h2><ul id="sectors"></ul></section>
+<section id="market" aria-labelledby="sec-h"><h2 id="sec-h" class="dup">Market today</h2><div id="heat"></div><p class="note">Larger boxes had more money traded today. Tap one to open the share.</p><ul id="sectors"></ul></section>
 
 <section id="news-view" aria-labelledby="sheet-title"><ul id="news"></ul><p class="note">Headlines from Business Standard</p></section>
   </div>
 </div>
 </main>
 <footer>For your own study, not investment advice. The paper account uses no real money and cannot place real orders. Prices come from Yahoo Finance, Upstox and NSE and can be late: check your broker before you act.</footer>
+</div>
 <script src="/vendor/charts/lightweight-charts.standalone.production.js"></script>
 <script type="module" src="/home.js"></script>
 <script type="module" src="/app.js"></script>

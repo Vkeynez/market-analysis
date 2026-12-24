@@ -14,10 +14,11 @@ Needs Node 20 or later. No API key needed. `PORT` changes the port. `HOST=0.0.0.
 devices open the page, and then `APP_PASSWORD` (10 or more characters) is required.
 
 
-The page is a board of cards. Tap a card to open it in full, and press Back, Esc or the browser's
-back button to return. The arrow on a card makes it small or large, and **Collapse all** does it for
-every card. Your choice is remembered in that browser; phones start with small cards. Each card has a moving picture drawn from its live numbers;
-**Pause motion** stops them, and they stay still if your device asks for less motion.
+The first screen shows the indices, a large chart of the one you tap, today's expiry window and the
+paper account; the heatmap, calls and ratings follow. The menu at the side (at the bottom on a phone)
+opens each part in full, and so does tapping its card. Back, Esc or the browser's back button returns.
+The arrow on a card makes it small or large. The buttons at the top right collapse every card, pause
+motion, and switch between light and dark. Your choices are remembered in that browser.
 
 ## What is on the page
 

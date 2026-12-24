@@ -1,5 +1,7 @@
 import { $, el, get, num, signed, pct, tone, clock, day, code, store, pairs, fill } from '/dom.js';
 import { tile, go } from '/home.js';
+import { startPulse, setQuotes, load as loadPulse, loadDays } from '/pulse.js';
+import { heatmap } from '/pictures.js';
 import { sma, rsi, vwap, istDate, technicals, fundamentalsView, annualReturn, positionSize } from '/lib/analysis.js';
 
 const LC = window.LightweightCharts;
@@ -61,7 +63,7 @@ async function reconnect() {
   else connect();
 }
 addEventListener('online', reconnect);
-document.addEventListener('visibilitychange', () => { if (!document.hidden) reconnect(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { reconnect(); loadDays(); loadPulse(true); } });
 
 function renderStatus() {
   $('problem').hidden = !problem;
@@ -74,18 +76,7 @@ function renderStatus() {
 }
 
 function renderQuotes() {
-  renderStatus(); renderIndices(); renderWatch(); renderHead(); renderTech(); renderInvest(); renderScan(); renderSectors(); renderTiles();
-}
-
-let lastSeen = new Map();
-function renderIndices() {
-  fill($('indices'), config.indices.map(({ symbol, name }) => {
-    const q = quotes.get(symbol);
-    const was = lastSeen.get(symbol), moved = was && q?.price !== was ? (q.price > was ? 'went-up' : 'went-down') : null;
-    if (q) lastSeen.set(symbol, q.price);
-    return el('button', { type: 'button', class: moved, 'data-key': symbol, onclick: () => select(symbol) },
-      el('span', {}, name), el('b', {}, num(q?.price)), el('small', { class: tone(q?.change) }, `${signed(q?.change)} (${pct(q?.changePct)})`));
-  }));
+  renderStatus(); setQuotes(quotes); renderWatch(); renderHead(); renderTech(); renderInvest(); renderScan(); renderSectors(); renderTiles();
 }
 
 function renderWatch() {
@@ -164,7 +155,7 @@ function drawChart(keepView) {
     localization: { locale: 'en-IN' },
   });
   const time = candles.map((c) => chartTime(c.time));
-  const price = chart.addSeries(LC.CandlestickSeries, { upColor: 'transparent', borderUpColor: up, wickUpColor: up, downColor: down, borderDownColor: down, wickDownColor: down, priceLineColor: dim, priceFormat: { type: 'custom', formatter: (p) => num(p), minMove: 0.01 } });
+  const price = chart.addSeries(LC.CandlestickSeries, { upColor: up, borderUpColor: up, wickUpColor: up, downColor: down, borderDownColor: down, wickDownColor: down, priceLineColor: dim, priceFormat: { type: 'custom', formatter: (p) => num(p), minMove: 0.01 } });
   price.setData(candles.map((c, i) => ({ ...c, time: time[i] })));
   for (const [label, colour, values] of overlays(candles)) {
     const s = chart.addSeries(LC.LineSeries, { color: css(colour), lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
@@ -201,7 +192,7 @@ function drawChart(keepView) {
   const index = new Map(time.map((t, i) => [t, i]));
   chart.subscribeCrosshairMove((p) => at(index.get(p.time) ?? candles.length - 1));
   at(candles.length - 1);
-  $('chart-note').textContent = `${{ '1d': '2-minute', '5d': '15-minute', '1mo': 'Hourly', '5y': 'Weekly', '10y': 'Monthly' }[range] ?? 'Daily'} candles. Hollow means the close was above the open. Lower panels: ${pane === 3 ? 'volume and RSI' : 'RSI, with lines at 30 and 70'}.`;
+  $('chart-note').textContent = `${{ '1d': '2-minute', '5d': '15-minute', '1mo': 'Hourly', '5y': 'Weekly', '10y': 'Monthly' }[range] ?? 'Daily'} candles. Green closed above its open, red below. Lower panels: ${pane === 3 ? 'volume and RSI' : 'RSI, with lines at 30 and 70'}.`;
 }
 
 // `symbol` guards: an answer for a share the user has already left is ignored.
@@ -371,6 +362,7 @@ function renderSectors() {
 }
 
 // ---- cards on the board ----
+let mapped = ''; // what the large map shows
 function renderTiles() {
   const q = quotes.get(current), all = config.nifty50.map((s) => quotes.get(s.symbol)).filter((x) => x?.changePct != null).sort((a, b) => b.changePct - a.changePct);
   const line = (x) => [nameOf(x.symbol), pct(x.changePct), tone(x.changePct)];
@@ -379,12 +371,16 @@ function renderTiles() {
   const up = all.filter((x) => x.changePct > 0).length, down = all.filter((x) => x.changePct < 0).length;
   tile('scan', { big: pct(all[0].changePct), sub: `${nameOf(all[0].symbol)}, best of the NIFTY 50 today`, art: { list: [...all.slice(0, 3), ...all.slice(-3)].map((x) => ({ name: nameOf(x.symbol), v: Math.round(x.changePct * 100) / 100, show: pct(x.changePct) })) } });
   const sectors = config.sectors.map((s) => quotes.get(s.symbol)).filter((x) => x?.changePct != null).sort((a, b) => b.changePct - a.changePct);
-  tile('market', { big: `${up} up, ${down} down`, sub: 'NIFTY 50 shares today', art: { list: all.map((x) => Math.round(x.changePct * 100) / 100) }, rows: [...sectors.slice(0, 2), ...sectors.slice(-2)].map(line) });
+  // Rounded, so that the map is not laid out again for every small trade.
+  const boxes = all.map((x) => ({ id: x.symbol, code: code(x.symbol), name: nameOf(x.symbol), v: Math.round(x.changePct * 10) / 10, show: pct(x.changePct, 1), w: Number(((x.price * x.volume) || 1e8).toPrecision(2)) }));
+  tile('market', { big: `${up} up, ${down} down`, sub: 'NIFTY 50 shares today', art: { list: boxes }, onpick: (id) => select(id, true), rows: [...sectors.slice(0, 2), ...sectors.slice(-2)].map(line) });
+  const map = JSON.stringify(boxes);
+  if (!$('market').hidden && !$('sheet').hidden && map !== mapped) mapped = map, $('heat').replaceChildren(heatmap({ list: boxes }, (id) => select(id, true)));
 }
 
 async function loadNews() {
   const items = await get('/api/news').catch(() => null);
-  if (items?.length || !$('news').children.length) tile('news', items?.length ? { sub: items[0].title, art: { date: new Date().toLocaleDateString('en-IN', { timeZone: IST, weekday: 'long', day: 'numeric', month: 'long' }), lines: items.slice(0, 8).map((n) => n.title) }, rows: items.slice(1, 3).map((n) => [n.title]) } : { sub: 'News could not be loaded.' });
+  if (items?.length || !$('news').children.length) tile('news', items?.length ? { sub: items[0].title, rows: items.slice(0, 6).map((n) => [n.title, n.time ? (istDate(n.time / 1000) === istDate(Date.now() / 1000) ? clock(n.time / 1000) : day(n.time / 1000)) : null]) } : { sub: 'News could not be loaded.' });
   if (items) $('news').replaceChildren(...items.map((n) => el('li', {}, el('a', { href: n.link, target: '_blank', rel: 'noopener noreferrer' }, n.title), n.time ? el('span', { class: 'dim' }, `${day(n.time / 1000)}, ${clock(n.time / 1000)}`) : null)));
   else if (!$('news').children.length) $('news').replaceChildren(el('li', { class: 'dim' }, 'News could not be loaded.'));
 }
@@ -445,15 +441,15 @@ for (const [t, other] of [['trade', 'invest'], ['invest', 'trade']]) {
   $(`tab-${t}`).addEventListener('click', () => showTab(t));
   $(`tab-${t}`).addEventListener('keydown', (e) => { if (/^Arrow(Left|Right)$/.test(e.key)) { showTab(other); $(`tab-${other}`).focus(); } });
 }
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => drawChart(true));
+document.addEventListener('theme', () => drawChart(true));
 
 if (!RANGES.some(([k]) => k === range)) range = '1y';
 renderRanges();
 showTab(store.get('tab', 'trade') === 'invest' ? 'invest' : 'trade');
-renderQuotes(); connect(); loadChart(); loadAnalysis(); loadNews();
-setInterval(() => { if (!document.hidden && isOpen()) { loadChart({ quiet: true }); loadAnalysis({ quiet: true }); } }, 60_000);
-setInterval(() => { if (!document.hidden) loadNews(); }, 10 * 60_000);
+startPulse(config.indices, (symbol) => select(symbol, true)); renderQuotes(); connect(); loadChart(); loadAnalysis(); loadNews();
+setInterval(() => { if (!document.hidden && isOpen()) { loadChart({ quiet: true }); loadAnalysis({ quiet: true }); loadDays(); loadPulse(true); } }, 60_000);
+setInterval(() => { if (!document.hidden) { loadNews(); loadDays(); } }, 10 * 60_000);
 // A chart drawn while its view was hidden has no size, so it is drawn again.
-document.addEventListener('view', (e) => { if (e.detail === 'share') drawChart(); });
+document.addEventListener('view', (e) => { if (e.detail === 'share') drawChart(); if (e.detail === 'market') renderTiles(); });
 // The trading calls ask for a share's chart this way.
 document.addEventListener('open-share', (e) => select(e.detail, true));
