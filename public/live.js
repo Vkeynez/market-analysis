@@ -16,7 +16,7 @@ function signal() {
   const i = status?.india, n = quotes.get('^NSEI');
   if (!i) return;
   const open = isOpen(), wait = i.opens - Date.now(), late = open && n?.delayMin ? `, prices ${n.delayMin} min late` : '';
-  const when = wait < 12 * 3600_000 ? `in ${left(wait)}` : new Date(i.opens).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' });
+  const when = wait < 12 * 3600_000 ? `in ${left(wait)}` : new Date(i.opens).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
   const text = open ? `closes in ${left(i.closes - Date.now())}${late}` : `${i.holiday ? 'Holiday, ' : ''}${i.known ? `opens ${when}, ${at(i.opens)}` : 'the list of holidays did not load'}`, key = `${open}${text}`;
   if ($('status').dataset.key === key) return;
   $('status').dataset.key = key;
