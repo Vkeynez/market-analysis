@@ -100,6 +100,8 @@ function drawAgent() {
       el('label', {}, 'Lowest rating to trade', el('select', { 'data-key': 'grade', onchange: (e) => set({ minGrade: e.target.value }) }, ['A', 'B', 'C', 'D'].map((g) => el('option', { value: g, selected: g === s.minGrade }, g === 'D' ? 'D (lost in testing)' : g)))),
       el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`))))),
     paper.storeError && el('p', { class: 'say', role: 'alert' }, `The account is not being saved: ${paper.storeError}`),
+    s.on && el('p', { class: 'note' }, 'It takes only new signals, up to 10 minutes old. Signals from before it was switched on are left alone.'),
+    ...(ratings ? s.kinds : []).filter((k) => k !== 'hero' && !ratings.setups.some((x) => x.kind === k && x.rating && 'ABCD'.indexOf(x.rating.grade) >= 0 && x.rating.grade <= s.minGrade)).map((k) => el('p', { class: 'note' }, `${KINDS[k]}: nothing will be traded, because no setup is rated ${s.minGrade} or better.`)),
     s.kinds.includes('hero') && el('p', { class: 'note' }, 'Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account.'),
     said('settings'),
     el('h3', {}, 'Open trades'),
