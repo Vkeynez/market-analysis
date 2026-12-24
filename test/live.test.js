@@ -81,6 +81,13 @@ test('swing trades wait for a price from today', async () => {
   d.quote.time = toMs(D(24), 558); await a.run(); assert.equal(d.paper.s.positions.length, 1);
   d.c.now += 40 * 60_000; assert.match((await d.paper.closeNow(d.paper.s.positions[0].id)).error, /No current price/);
 });
+test('a new swing trade sets its stop and target from the price paid', async () => {
+  const d = desk(swing); Object.assign(d.quote, { price: 93, open: 93.2 });
+  const { position: p } = await d.paper.open(swing, {});
+  assert.ok(Math.abs(p.entry - p.stop - 5) < 1e-9 && Math.abs(p.target - p.entry - 10) < 1e-9 && p.stop < 93);
+  await d.paper.mark(); assert.equal(d.paper.s.positions.length, 1);
+  const late = desk(swing); Object.assign(late.quote, { price: 98, open: 93 }); assert.match((await late.paper.open(swing, {})).error, /moved too far/);
+});
 test('option fills use a new chain, adjust for a moved index, and refuse a wide gap', async () => {
   const d = desk(option); d.e.last = 101; d.e.fetched.set('NIFTY', d.c.now + 1);
   const r = await d.paper.open(option, {}); assert.equal(r.position.entry, 5.52);
