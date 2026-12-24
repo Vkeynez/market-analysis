@@ -62,7 +62,7 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
 - Hero/zero covers NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY, each on its own expiry
   day. Signals come between 14:00 and 14:55, except bounces (below), and trades are sold by 15:15 (`lib/expiry.js`).
 - "Return to the option's major low" watches the options' own one-minute charts from 12:30 and buys one
-  option, with a stop 10% under the low it held. It lost money in testing, on estimated prices.
+  option, with a stop 10% under the low it held. With Kite it watches live prices, else it checks once a minute. It lost money in testing, on estimated prices.
 - After the close on expiry days the app saves the real one-minute option prices in `data/options/` (not when
   `DATABASE_URL` is set). It must be running between 15:35 and midnight; the page can be closed. `node research/recorded.mjs` tests the
   rule on them.
@@ -81,7 +81,9 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
 | `ANTHROPIC_API_KEY` | Claude picks which calls to take and gives reasons (paid, at most 40 requests a day) |
 | `KITE_CLI` | Path to Zerodha's `kite` program, for live prices. Run `kite auth login` first, each morning |
 
-With `KITE_CLI` set, the options you hold and the open expiry calls update every three seconds.
+With `KITE_CLI` set, the options you hold, the open expiry calls and the options close to their low of
+the day ("Get ready") update about every two seconds, and a bounce is bought on the live turn. The card also
+shows what the one-minute check would have paid. If Claude picks the trades, its answer adds some seconds. `KITE_CLI=kite npm run kite` tests the connection.
 Without it they are one to two minutes old, because free sources publish option prices once a minute.
 
 Use `KITE_CLI` only on your own computer: its sign-in can place real orders and must not

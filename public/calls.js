@@ -49,6 +49,7 @@ function card(c) {
       el('p', {}, el('b', { class: c.side > 0 ? 'up' : 'down' }, c.sideName), o ? ` ${optionName(o)}` : '')), chip(c.grade)),
     pairs(rows),
     el('p', { class: 'note' }, `${c.setup}. ${two ? `${c.when} Both sides are bought and sold together at 2.5 times their cost, or at 15:15. The result below is for this ${o.type === 'CE' ? 'call' : 'put'} alone, ${c.stop ? `sold at ${rs(c.target)}, at its stop of ${rs(c.stop)}` : `sold at ${rs(c.target)}`} or at 15:15.` : c.how}${both && !c.other && !over ? (c.noOther ? ' There is no opposite option in the same price range, so both sides cannot be bought.' : ' Waiting for a price for the opposite option.') : ''}${c.status === 'new' ? ' These prices use the last close: if it opens elsewhere, move the stop and target by the same amount.' : ''}`),
+    c.quick && el('p', { class: 'note' }, `Found on live prices at ${new Date(c.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })}, for ${rs(c.entry)}.${c.minute ? ` The one-minute check found it at ${c.minute.time}, for ${rs(c.minute.price)}${c.minute.strike === o.strike ? '' : ` on the ${num(c.minute.strike, 0)}`}.` : ''}`),
     c.writers && el('p', { class: 'note' }, `Open ${o.type === 'CE' ? 'calls' : 'puts'} near the price ${c.writers.change < 0 ? 'fell' : 'rose'} ${num(Math.abs(c.writers.change) * 100, 1)}% in ${c.writers.minutes} minutes before the signal${c.writers.change <= -0.02 ? ': writers were leaving' : ''}. Not backtested.`),
     el('div', { class: 'foot' }, el('span', {}, `${when} · `, el('b', { class: over ? tone(c.r) : '' }, STATUS[c.status]), c.r != null && c.status !== 'new' ? el('span', { class: tone(c.r) }, ` ${signed(c.r, 1)} × risk`) : ''),
       held ? el('b', {}, 'In paper account') : canTrade && (!both || two) ? el('button', { type: 'button', class: 'act', 'data-key': `t${c.id}`, disabled: busy.has(c.id), onclick: () => act(c.id, '/api/paper/trade', { call: c.id }) }, two ? 'Paper trade both' : 'Paper trade') : ''),
@@ -71,8 +72,16 @@ function group(id, title, sub) {
   return el('section', { class: 'group', 'data-kind': id }, el('h3', {}, title, list.length ? el('span', { class: 'dim' }, ` ${list.length}`) : ''), el('p', { class: 'note' }, sub),
     odds && el('p', { class: 'note' }, odds),
     id === 'hero' && x.today?.length > 0 && paper && !(paper.settings.on && paper.settings.kinds.includes('hero')) && el('p', { class: 'say' }, 'The agent will not take these by itself: turn it on and tick Hero/zero, or press Paper trade on a card.'),
+    id === 'hero' && readyList(x.ready),
     list.length ? el('ul', { class: 'cards' }, shown.map(card)) : el('p', { class: 'empty' }, empty),
     list.length > SHOWN && el('button', { type: 'button', class: 'more', 'data-key': `m${id}`, onclick: () => { expanded.has(id) ? expanded.delete(id) : expanded.add(id); draw(); } }, expanded.has(id) ? 'Show fewer' : `Show all ${list.length}`));
+}
+// Options close to their low of the day, before any signal.
+function readyList(list) {
+  if (!list?.length) return null;
+  const how = paper?.kite?.live ? 'Checked with live prices from Kite about every 2 seconds.' : `Checked once a minute${paper?.kite?.on ? `, because Kite is not giving prices${paper.kite.error ? `: ${paper.kite.error}` : ' yet'}` : '. Start the app with Kite to check every 2 seconds'}.`;
+  return el('div', { class: 'ready' }, el('h4', {}, 'Get ready: near the low of the day'), el('p', { class: 'note' }, `These are not signals yet. ${how}`),
+    el('ul', {}, list.map((r) => el('li', {}, el('b', {}, optionShort(r)), el('span', {}, `${rs(r.last)}${r.live ? ' live' : ''}`), el('span', { class: 'note' }, `Low ${rs(r.low)}. ${r.from ? `Signal if it turns up to about ${rs(r.from)}` : 'Not back at the low yet'}`)))));
 }
 function longGroup(title, x) {
   if (!x) return el('section', { class: 'group', 'data-kind': 'long' }, el('h3', {}, title), el('p', { class: 'empty' }, calls.problems['Daily prices'] ? 'Daily prices could not be loaded. Trying again.' : 'Loading a year of prices…'));
@@ -93,7 +102,7 @@ function drawCalls() {
 const hhmm = (cur) => { const m = 555 + cur.bars * 5; const now = new Date(calls.now + 19800e3); const n = Math.min(m, now.getUTCHours() * 60 + now.getUTCMinutes()); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
 
 const twinOf = (p) => p.pair && paper.positions.find((x) => x.pair === p.pair && x.id !== p.id);
-const feedNote = () => (paper.kite?.live ? 'Option prices are live from Kite, every 3 seconds.' : `Option prices are 1 to 2 minutes old, because free sources publish them once a minute.${paper.kite?.on ? ` Kite is not giving prices${paper.kite.error ? `: ${paper.kite.error}` : ' yet'}.` : ' Start the app with Kite for faster ones.'}`);
+const feedNote = () => (paper.kite?.live ? 'Option prices are live from Kite, about every 2 seconds.' : `Option prices are 1 to 2 minutes old, because free sources publish them once a minute.${paper.kite?.on ? ` Kite is not giving prices${paper.kite.error ? `: ${paper.kite.error}` : ' yet'}.` : ' Start the app with Kite for faster ones.'}`);
 const KINDS = { intraday: 'Intraday', options: 'Options', hero: 'Hero/zero', swing: 'Swing', long: 'Long term' };
 function drawAgent() {
   if (!paper) return;
@@ -188,7 +197,7 @@ function drawTiles() {
   const next = hero.next?.[0], who = hero.today?.length ? (hero.today.length > 2 ? `${hero.today.length} expire` : hero.today.join(', ')) : null, left = who && openNow && at < 195 ? 750 : who && openNow && at < 340 ? 895 : null;
   tile('hero', { big: who ?? (next ? isoDay(next.date) : null), pill: left ? [el('span', { 'data-until': left, 'data-words': left === 750 ? 'Opens in' : 'Closes in' }, '…')] : who ? [hero.today.length > 2 ? 'Today' : 'Expires today'] : next ? ['Next expiry'] : null, sub: hero.calls.length ? hero.note.replace('No signal yet.', 'Signals come until 14:55.') : hero.note,
     art: { expiry: Boolean(who), at: who ? at : 0, open: openNow, next: next && isoDay(next.date) },
-    rows: hero.calls.slice(0, 3).map((c) => [optionShort(c), outcome(c)]), more: 'Every way of trading this window lost money in testing' }); tick();
+    rows: [...hero.calls.map((c) => [optionShort(c), outcome(c)]), ...(hero.ready ?? []).map((r) => [optionShort(r), `Near its low, ${rs(r.last)}`])].slice(0, 3), more: 'Every way of trading this window lost money in testing' }); tick();
   const o = good(options), n = calls.context.NIFTY, c = n?.chain, place = (x, v) => Math.min(1, Math.max(0, (v - x.stop) / (x.target - x.stop)));
   tile('options', wait ?? { big: `${open(o).length} open`, pill: [`${o.length} ${when}`], sub: 'Calls on NIFTY and BANK NIFTY rated C or better',
     art: { list: o.slice(0, 5).map((x) => ({ name: x.option ? optionShort(x) : x.name, state: x.status, from: Math.round(place(x, x.entry) * 100) / 100, at: x.status === 'target' ? 1 : x.status === 'stop' ? 0 : Math.round(place(x, x.last) * 100) / 100, result: outcome(x) })) }, more: o.length ? 'The white mark is where the index was when the call came.' : `No call ${when}` });
@@ -205,8 +214,8 @@ const calm = async (job) => { try { await job(); } catch { /* the next try is sc
 async function loadCalls() {
   try { const [c, p] = await Promise.all([get('/api/calls'), get('/api/paper')]); calls = c; paper = p; failed = null; loadedAt = Date.now(); drawSignals(); }
   catch (e) { failed = e.message; }
-  draw();
-  const wait = failed ? 10_000 : !calls?.updated || !calls.calls.long ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;
+  if (document.activeElement?.tagName === 'SELECT') { drawCalls(); drawTiles(); } else draw(); // a redraw would close an open menu
+  const wait = failed ? 10_000 : !calls?.updated || !calls.calls.long ? 3000 : calls.calls.hero.ready?.length || (paper?.kite?.live && calls.calls.hero.calls.some((c) => c.status === 'open')) ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;
   setTimeout(loadCalls, wait);
 }
 // Open trades are refreshed far more often than the calls.

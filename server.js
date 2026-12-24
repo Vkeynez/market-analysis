@@ -54,21 +54,24 @@ const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
 engine.held = () => paper.s.positions;
 engine.start();
-// Near-live prices for the options being held or shown, when Kite is signed in here.
+// Live prices for the options being held, shown or close to a signal, when Kite is
+// signed in here. A new signal or a reached exit is acted on at once.
 const kite = { on: Boolean(process.env.KITE_CLI), error: null, time: 0, failed: 0 };
 if (kite.on) (async function follow() {
-  let wait = 3000;
-  const open = [...paper.s.positions, ...engine.calls.hero.calls.filter((c) => c.status === 'open')].filter((p) => p.option);
+  const began = Date.now(); let wait = 2000;
+  const open = [...paper.s.positions, ...engine.calls.hero.calls.filter((c) => c.status === 'open'), ...engine.watched()].filter((p) => p.option);
   if (open.length && engine.session().state === 'open') {
     try {
       for (const [k, q] of await kiteOptions(new Map(open.map((p) => [kiteOption(p.symbol, p.option), liveKey(p.symbol, p.option)])))) engine.live.set(k, q);
       Object.assign(kite, { error: null, time: Date.now(), failed: 0 }); paper.touch();
+      await paper.sellLive();
+      if (engine.quick()) agent.run().catch((e) => console.error('Agent:', e.message));
     } catch (e) {
       if (kite.error !== e.message) console.error('Kite options:', e.message);
       kite.error = e.message; wait = ++kite.failed > 3 ? 60_000 : 5000;
     }
   }
-  setTimeout(follow, wait);
+  setTimeout(follow, Math.max(200, wait - (Date.now() - began)));
 })();
 (async function work() {
   if (store.broken && await store.connect()) { paper.load(); checker.load(); }

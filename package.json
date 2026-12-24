@@ -12,6 +12,7 @@
     "start:mac": "security find-certificate -a -p /Library/Keychains/System.keychain > data/mac-certs.pem && NODE_EXTRA_CA_CERTS=data/mac-certs.pem node server.js",
     "dev": "node --watch server.js",
     "check": "node research/check.mjs",
+    "kite": "node scripts/kite.mjs",
     "test": "node --test"
   },
   "dependencies": {
