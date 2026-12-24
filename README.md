@@ -47,15 +47,18 @@ use it, so a rating describes exactly the rule shown on the page.
 
 No setup is rated A. Every intraday share setup is rated D. Limits to know:
 
-- Option results use modelled prices (Black-Scholes with India VIX), because past option
-  prices by the minute are not public.
+- Option results use modelled prices, because past option prices by the minute are not public:
+  Black-Scholes with India VIX for index options, and for expiry-day signals a curve fitted to
+  NIFTY and BANK NIFTY opening prices, scaled by VIX and time left. SENSEX, FIN NIFTY and
+  MIDCAP NIFTY use that curve without option prices of their own. Real SENSEX options were
+  dearer than modelled on the one day checked, so trust the D grades more than the size of a loss.
 - About 70 setups were tested, so some B and C ratings will be chance.
 - Hero/zero covers NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY, each on its own expiry
   day. Signals come between 14:00 and 14:55 and trades are sold by 15:15 (`lib/expiry.js`).
 - For SENSEX only the last traded price is free, so paper trades assume a 1% gap on each side of it.
 - Open interest by the minute is not public for past days, so "writers leaving" is shown but not rated.
 - The agent stops at a 2% loss in a day, holds at most 10 trades, and opens no day trade
-  after 14:45 (14:55 for hero/zero).
+  after 14:45 (14:58 for hero/zero).
 
 `node research/replay.mjs <data folder>` runs past days through the live engine and agent.
 
@@ -64,6 +67,9 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
 | `DATABASE_URL` | Keeps the paper account in Postgres (Neon). Otherwise `data/state.json` |
 | `ANTHROPIC_API_KEY` | Claude picks which calls to take and gives reasons (paid, at most 40 requests a day) |
 | `KITE_CLI` | Path to Zerodha's `kite` program, for live prices. Run `kite auth login` first, each morning |
+
+With `KITE_CLI` set, the options you hold and the open expiry calls update every three seconds.
+Without it they are one to two minutes old, because free sources publish option prices once a minute.
 
 Use `KITE_CLI` only on your own computer: its sign-in can place real orders and must not
 sit on a hosted server. This app only ever runs `kite market quote`. It has not been

@@ -30,7 +30,7 @@ function live({ fail = () => false, published = () => true, move = () => 100 } =
   };
   const engine = new Engine({ shares: [{ symbol: 'AAA.NS', isin: 'X', name: 'AAA' }], universe: [], ratings: { setups: {} }, source, now: () => c.now });
   engine.keepOn = true;
-  return { engine, at: async (day, minutes) => { c.now = toMs(day, minutes) + 10_000; await engine.tick(); c.now += 10_000; await engine.tick(); } };
+  return { engine, at: async (day, minutes) => { c.now = toMs(day, minutes) + 10_000; await engine.tick(); c.now += 10_000; await engine.tick(); c.now += 20_000; await engine.tick(); } };
 }
 
 test('yesterday is fetched again when it was not out yet at midnight', async () => {
@@ -99,7 +99,9 @@ test('option fills use a new chain, adjust for a moved index, and refuse a wide 
 test('an option held past expiry is settled at the index close', async () => {
   const d = desk(option); await d.paper.open(option, {});
   d.c.now = toMs(D(30), 600); await d.paper.mark(); assert.equal(d.paper.s.positions.length, 1); // waits for the close
-  d.e.days.set('NIFTY', [{ date: D(29), c: [112] }]); await d.paper.mark();
+  d.e.days.set('NIFTY', [{ date: D(29), c: [112] }]); d.e.fetched.set('NIFTY', toMs(D(29), 900));
+  await d.paper.mark(); assert.equal(d.paper.s.positions.length, 1); // that day's prices stop at 15:00
+  d.e.fetched.set('NIFTY', d.c.now); await d.paper.mark();
   assert.equal(d.paper.s.closed[0].exit, 12); assert.equal(d.paper.s.closed[0].why, 'Settled at expiry');
 });
 test('a long-term share stays when only its prices are missing; quotes are asked for together', async () => {

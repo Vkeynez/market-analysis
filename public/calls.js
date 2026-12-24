@@ -65,6 +65,7 @@ function group(id, title, sub) {
   const odds = tested.length > 0 && `In testing, all ${tested.length} ways of trading this window ${Math.max(...tested) < 0 ? `lost money: ${num(-Math.max(...tested), 0)}% to ${num(-Math.min(...tested), 0)}% of the option price per trade on average` : `averaged ${pct(Math.min(...tested), 0)} to ${pct(Math.max(...tested), 0)} per trade`}.`;
   return el('section', { class: 'group' }, el('h3', {}, title, list.length ? el('span', { class: 'dim' }, ` ${list.length}`) : ''), el('p', { class: 'note' }, sub),
     odds && el('p', { class: 'note' }, odds),
+    id === 'hero' && x.today?.length > 0 && paper && !(paper.settings.on && paper.settings.kinds.includes('hero')) && el('p', { class: 'say' }, 'The agent will not take these by itself: turn it on and tick Hero/zero, or press Paper trade on a card.'),
     list.length ? el('ul', { class: 'cards' }, shown.map(card)) : el('p', { class: 'empty' }, empty),
     list.length > SHOWN && el('button', { type: 'button', class: 'more', 'data-key': `m${id}`, onclick: () => { expanded.has(id) ? expanded.delete(id) : expanded.add(id); draw(); } }, expanded.has(id) ? 'Show fewer' : `Show all ${list.length}`));
 }
@@ -86,6 +87,7 @@ function drawCalls() {
 }
 const hhmm = (cur) => { const m = 555 + cur.bars * 5; const now = new Date(calls.now + 19800e3); const n = Math.min(m, now.getUTCHours() * 60 + now.getUTCMinutes()); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
 
+const feedNote = () => (paper.kite?.live ? 'Option prices are live from Kite, every 3 seconds.' : `Option prices are 1 to 2 minutes old, because free sources publish them once a minute.${paper.kite?.on ? ` Kite is not giving prices${paper.kite.error ? `: ${paper.kite.error}` : ' yet'}.` : ' Start the app with Kite for faster ones.'}`);
 const KINDS = { intraday: 'Intraday', options: 'Options', hero: 'Hero/zero', swing: 'Swing', long: 'Long term' };
 function drawAgent() {
   if (!paper) return;
@@ -105,7 +107,8 @@ function drawAgent() {
     s.kinds.includes('hero') && el('p', { class: 'note' }, 'Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account.'),
     said('settings'),
     el('h3', {}, 'Open trades'),
-    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${num(p.qty, 0)} at ${rs(p.entry)}, now ${rs(p.last)}. ${p.reason}`), said(p.id)), el('b', { class: tone(p.pnl) }, money(p.pnl)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
+    paper.positions.some((p) => p.option) && el('p', { class: 'note' }, feedNote()),
+    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${num(p.qty, 0)} at ${rs(p.entry)}, now ${rs(p.last)}${p.priced ? ` at ${new Date(p.priced).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })}` : ''}. ${p.reason}`), said(p.id)), el('b', { class: tone(p.pnl) }, money(p.pnl)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
     el('h3', {}, 'What it did'),
     paper.log.length ? el('ul', { class: 'log' }, paper.log.slice(0, expanded.has('log') ? 40 : 6).map((l) => el('li', {}, el('span', { class: 'dim' }, `${new Date(l.time).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}, ${time(l.time)}`), el('div', {}, l.text, l.reason && el('p', { class: 'note' }, l.reason))))) : el('p', { class: 'empty' }, 'Nothing yet.'),
     paper.log.length > 6 && el('button', { type: 'button', class: 'more', 'data-key': 'mlog', onclick: () => { expanded.has('log') ? expanded.delete('log') : expanded.add('log'); drawAgent(); } }, expanded.has('log') ? 'Show less' : 'Show more'),
@@ -163,6 +166,11 @@ async function loadCalls() {
   const wait = failed ? 10_000 : !calls?.updated || !calls.calls.long ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;
   setTimeout(loadCalls, wait);
 }
+// Open trades are refreshed far more often than the calls.
+setInterval(async () => {
+  if (document.hidden || !paper?.positions.length || calls?.session.state !== 'open' || busy.size || document.activeElement?.tagName === 'SELECT') return;
+  await calm(async () => { paper = await get('/api/paper'); drawAgent(); });
+}, 3000);
 let ratingTimer;
 async function loadRatings() {
   clearTimeout(ratingTimer);

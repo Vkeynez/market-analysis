@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import * as provider from './lib/provider.js';
 import { QuoteHub } from './lib/hub.js';
 import { createAuth, loginPage } from './lib/auth.js';
-import { Engine } from './lib/engine.js';
+import { Engine, liveKey } from './lib/engine.js';
 import { Paper } from './lib/paper.js';
 import { Agent } from './lib/agent.js';
 import { Checker } from './lib/checker.js';
@@ -15,7 +15,7 @@ import { openStore } from './lib/store.js';
 import { ALL_SETUPS } from './lib/setups.js';
 import { EXPIRY_SETUPS } from './lib/expiry.js';
 import { CONTEXT_IDEAS } from './lib/playbook.js';
-import { kiteQuotes, withKite } from './lib/kite.js';
+import { kiteQuotes, kiteOption, kiteOptions, withKite } from './lib/kite.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -47,11 +47,28 @@ const hub = new QuoteHub({
 // ---- trading calls, paper account and the two agents ----
 const store = await openStore();
 const ratings = JSON.parse(await readFile(join(ROOT, 'data/ratings.json'), 'utf8'));
-const engine = new Engine({ shares: constituents, universe: await provider.indexList(200), ratings });
+const engine = new Engine({ shares: constituents, universe: await provider.indexList(200), ratings, store });
 const paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)])).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }])) });
 const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
+engine.held = () => paper.s.positions;
 engine.start();
+// Near-live prices for the options being held or shown, when Kite is signed in here.
+const kite = { on: Boolean(process.env.KITE_CLI), error: null, time: 0, failed: 0 };
+if (kite.on) (async function follow() {
+  let wait = 3000;
+  const open = [...paper.s.positions, ...engine.calls.hero.calls.filter((c) => c.status === 'open')].filter((p) => p.option);
+  if (open.length && engine.session().state === 'open') {
+    try {
+      for (const [k, q] of await kiteOptions(new Map(open.map((p) => [kiteOption(p.symbol, p.option), liveKey(p.symbol, p.option)])))) engine.live.set(k, q);
+      Object.assign(kite, { error: null, time: Date.now(), failed: 0 }); paper.touch();
+    } catch (e) {
+      if (kite.error !== e.message) console.error('Kite options:', e.message);
+      kite.error = e.message; wait = ++kite.failed > 3 ? 60_000 : 5000;
+    }
+  }
+  setTimeout(follow, wait);
+})();
 (async function work() {
   if (store.broken && await store.connect()) { paper.load(); checker.load(); }
   engine.keepOn = paper.s.settings.on || paper.s.positions.length > 0;
@@ -59,7 +76,7 @@ engine.start();
   if (checker.due()) checker.run();
   setTimeout(work, 10_000);
 })();
-const paperView = () => ({ ...paper.view(), mode: agent.mode });
+const paperView = () => ({ ...paper.view(), mode: agent.mode, kite: { on: kite.on, error: kite.error, live: Date.now() - kite.time < 15_000 } });
 
 // Shares one upstream request between callers and keeps the answer for ttl.
 const cache = new Map();

@@ -30,7 +30,7 @@ const run = {
     const m = intraday(), dates = JSON.parse(fs.readFileSync(`${dir}/expdays.json`)), model = JSON.parse(fs.readFileSync(new URL('../data/expiry-model.json', import.meta.url)));
     const extra = (s) => toDays(fs.readdirSync(`${dir}/x5`).filter((f) => f.startsWith(`${s}_`)).flatMap((f) => JSON.parse(fs.readFileSync(`${dir}/x5/${f}`)).data.candles));
     const r = JSON.parse(fs.readFileSync(`${dir}/INDIAVIX.json`)).chart.result[0], vix = r.timestamp.map((t, i) => [new Date((t + 19800) * 1000).toISOString().slice(0, 10), r.indicators.quote[0].close[i]]).filter((x) => x[1]);
-    const monthEnd = new Set(dates.NIFTY.filter((d, i) => d > '2024-12' && d.slice(0, 7) !== dates.NIFTY[i + 1]?.slice(0, 7)));
+    const monthEnd = new Set(dates.NIFTY.filter((d, i, a) => d >= '2025' && a[i + 1] && d.slice(0, 7) !== a[i + 1].slice(0, 7)));
     return testExpiry([
       { days: m.get('NIFTY'), dates: new Set(dates.NIFTY), step: 50, lot: 65, k: 1 }, { days: m.get('BANKNIFTY'), dates: new Set(dates.BANKNIFTY), step: 100, lot: 30, k: 1.29 },
       { days: extra('SENSEX'), dates: new Set(dates.SENSEX), step: 100, lot: 20, k: 1 }, { days: extra('FINNIFTY'), dates: monthEnd, step: 50, lot: 60, k: 1.29 }, { days: extra('MIDCPNIFTY'), dates: monthEnd, step: 25, lot: 120, k: 1.4 },

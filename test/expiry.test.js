@@ -55,7 +55,7 @@ function sensexDay() {
   const engine = new Engine({ shares: [], universe: [], ratings: { setups: {} }, source, now: () => c.now }), mem = {};
   engine.keepOn = true;
   const paper = new Paper({ get: (k) => mem[k], set: async (k, v) => { mem[k] = v; } }, engine, { now: () => c.now, quote: async () => ({}) });
-  return { c, engine, paper, at: async (m) => { c.now = toMs(DATE, m) + 10_000; await engine.tick(); c.now += 10_000; await engine.tick(); } };
+  return { c, engine, paper, at: async (m) => { c.now = toMs(DATE, m) + 10_000; await engine.tick(); c.now += 10_000; await engine.tick(); c.now += 20_000; await engine.tick(); } };
 }
 test('a SENSEX expiry: signal, paper trade, target; and no signal when the app was closed', async () => {
   const x = sensexDay();
@@ -73,5 +73,31 @@ test('an open expiry trade is sold at 15:15', async () => {
   const call = x.engine.calls.hero.calls.find((k) => k.setupId === 'hero:range:atm'); assert.ok((await x.paper.open(call, { by: 'you' })).ok);
   await x.at(910); await x.paper.mark(); assert.equal(x.paper.s.closed.length, 0);
   await x.at(915); await x.paper.mark(); assert.equal(x.paper.s.closed[0].why, 'Time limit'); assert.equal(x.paper.s.positions.length, 0);
+});
+test('a signal is taken once per move, only while fresh, and an unsold option is settled after the close', async () => {
+  const x = sensexDay(); await x.at(835); await x.at(851);
+  const [atm, hero] = ['atm', 'hero'].map((k) => x.engine.calls.hero.calls.find((c) => c.setupId === `hero:range:${k}`)), other = hero ?? { ...atm, id: 'other', setupId: 'hero:range:hero' };
+  assert.ok((await x.paper.open(atm, { by: 'you' })).ok);
+  x.paper.close(x.paper.s.positions[0], 50, 'Stop loss'); assert.match((await x.paper.open(other, {})).error, /already traded/);
+  const late = sensexDay(); await late.at(835); await late.at(851); const c = late.engine.calls.hero.calls[0];
+  await late.at(866); assert.match((await late.paper.open(c, {})).error, /too old/);
+  const gone = sensexDay(); await gone.at(835); await gone.at(851); await gone.paper.open(gone.engine.calls.hero.calls[0], {});
+  gone.engine.source.sensexChain = async (s, spot) => ({ symbol: 'SENSEX', expiry: DATE, time: gone.c.now, spot, rows: [] });
+  await gone.at(916); await gone.paper.mark(); assert.equal(gone.paper.s.positions.length, 1);
+  await gone.at(932); await gone.paper.mark(); assert.equal(gone.paper.s.closed[0]?.why, 'Settled at expiry'); assert.ok(gone.engine.calls.hero.calls.every((k) => k.status !== 'open'));
+});
+test('a bar is used only when its final price is in, and requests stay under the limit', async () => {
+  const x = sensexDay(); let n = 0; const today = x.engine.source.today5, chain = x.engine.source.sensexChain;
+  x.engine.source.today5 = async (k) => { n++; return today(k); }; x.engine.source.sensexChain = async (s, p, list) => { n += list.length < 3 ? 2 : 16; return chain(s, p, list); };
+  x.engine.keys.push(...Array.from({ length: 50 }, (_, i) => ({ symbol: `S${i}`, key: `NSE_EQ|${i}`, name: `S${i}` })));
+  x.c.now = toMs(DATE, 850) + 10_000; await x.engine.tick(); assert.equal(x.engine.current().closed, 58); // the 14:05 bar may still change
+  x.c.now += 24_000; await x.engine.tick(); assert.equal(x.engine.current().closed, 59);
+  n = 0; for (let t = 0; t < 1800; t += 5) { x.c.now += 5000; await x.engine.tick(); }
+  assert.ok(n < 1700, `${n} requests in 30 minutes`);
+});
+test('calls shown today come back after a restart', async () => {
+  const mem = {}, store = { get: (k) => mem[k], set: async (k, v) => { mem[k] = JSON.parse(JSON.stringify(v)); } }, x = sensexDay(); x.engine.store = store;
+  await x.at(835); await x.at(851); const before = x.engine.calls.hero.calls.map((c) => [c.id, c.option.strike]); assert.ok(before.length);
+  const y = sensexDay(); y.engine.store = store; await y.at(880); assert.deepEqual(y.engine.calls.hero.calls.map((c) => [c.id, c.option.strike]), before);
 });
 test('every expiry index has a feed key', () => assert.ok(Object.values(EXPIRY_ONLY).every((x) => x.key.includes('|') && x.lot > 0)));

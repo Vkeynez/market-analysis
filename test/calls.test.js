@@ -6,7 +6,7 @@ import { session, nextTradingDay, toMs } from '../lib/clock.js';
 import { ALL_SETUPS, DAY_SETUPS, SWING_SETUPS, history, features, daySignals, dayTrade, walkDay, swingFeatures } from '../lib/setups.js';
 import { toDays, measure, grade, expiryDays } from '../lib/backtest.js';
 import { parseChain, parseBuildUp, unzipFirst } from '../lib/feeds.js';
-import { kiteName, kiteQuotes, withKite } from '../lib/kite.js';
+import { kiteName, kiteQuotes, kiteOption, kiteOptions, withKite } from '../lib/kite.js';
 import { Paper, START } from '../lib/paper.js';
 import { Agent } from '../lib/agent.js';
 import { deflateRawSync } from 'node:zlib';
@@ -94,6 +94,17 @@ test('Kite prices replace delayed ones, and only quotes are ever requested', asy
   assert.deepEqual(args, ['--json', 'market', 'quote', 'NSE:INFY']); assert.equal(other.price, 85);
   assert.deepEqual([q.price, q.change, q.changePct, q.delayMin, q.time], [1010, 10, 1, 0, Date.parse('2026-12-24T10:00:00+05:30') / 1000]);
   await assert.rejects(kiteQuotes(['INFY.NS'], { run: (b, a, o, done) => done(new Error('x'), '{"ok":false,"error":{"message":"session expired"}}') }), /session expired/);
+});
+
+test('Kite names for weekly and monthly options, and only sane quotes are used', async () => {
+  assert.equal(kiteOption('SENSEX', { type: 'CE', strike: 82400, expiry: '2026-12-24' }), 'BFO:SENSEX26D2482400CE');
+  assert.equal(kiteOption('BANKNIFTY', { type: 'CE', strike: 63100, expiry: '2026-12-29' }), 'NFO:BANKNIFTY26DEC63100CE');
+  assert.equal(kiteOption('NIFTY', { type: 'PE', strike: 25000, expiry: '2027-01-05' }), 'NFO:NIFTY2710525000PE');
+  assert.equal(kiteOption('NIFTY', { type: 'PE', strike: 25000, expiry: '2027-01-25' }), 'NFO:NIFTY27JAN25000PE');
+  const book = (b, a) => ({ last_price: 5, depth: { buy: [{ price: b }], sell: [{ price: a }] } }), run = (d) => (bin, a, o, done) => done(null, JSON.stringify({ status: 'success', data: d }));
+  const got = await kiteOptions(new Map([['NFO:A', 'a'], ['NFO:B', 'b']]), { run: run({ 'NFO:A': book(4, 6), 'NFO:B': book(0, 6) }), now: 7 });
+  assert.deepEqual([...got], [['a', { last: 5, bid: 4, ask: 6, time: 7 }]]);
+  await assert.rejects(kiteOptions(new Map([['NFO:B', 'b']]), { run: run({ 'NFO:B': book(0, 0) }) }), /no option prices/);
 });
 
 // A stand-in engine with one live call.
