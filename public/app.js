@@ -224,7 +224,7 @@ async function loadAnalysis({ quiet = false } = {}) {
     const v = await promise.catch(() => undefined);
     if (symbol !== current || (quiet && v === undefined)) return;
     set(v ?? false); // false: could not be loaded
-    renderHead(); renderTech(); renderInvest();
+    renderHead(); renderTech(); renderInvest(); renderTiles();
   };
   part(get('/api/chart', { symbol, range: 'daily' }), (v) => { daily = v && v.candles; });
   if (quiet) return;
@@ -379,12 +379,12 @@ function renderTiles() {
   const up = all.filter((x) => x.changePct > 0).length, down = all.filter((x) => x.changePct < 0).length;
   tile('scan', { big: pct(all[0].changePct), sub: `${nameOf(all[0].symbol)}, best of the NIFTY 50 today`, art: { list: [...all.slice(0, 3), ...all.slice(-3)].map((x) => ({ name: nameOf(x.symbol), v: Math.round(x.changePct * 100) / 100, show: pct(x.changePct) })) } });
   const sectors = config.sectors.map((s) => quotes.get(s.symbol)).filter((x) => x?.changePct != null).sort((a, b) => b.changePct - a.changePct);
-  tile('market', { big: `${up} up, ${down} down`, sub: 'NIFTY 50 shares today', art: { list: all.map((x) => Math.round(x.changePct * 5) / 5) }, rows: [...sectors.slice(0, 2), ...sectors.slice(-2)].map(line) });
+  tile('market', { big: `${up} up, ${down} down`, sub: 'NIFTY 50 shares today', art: { list: all.map((x) => Math.round(x.changePct * 100) / 100) }, rows: [...sectors.slice(0, 2), ...sectors.slice(-2)].map(line) });
 }
 
 async function loadNews() {
   const items = await get('/api/news').catch(() => null);
-  tile('news', items?.length ? { sub: items[0].title, art: { date: new Date().toLocaleDateString('en-IN', { timeZone: IST, weekday: 'long', day: 'numeric', month: 'long' }), lines: items.slice(0, 8).map((n) => n.title) }, rows: items.slice(1, 3).map((n) => [n.title]) } : { sub: 'News could not be loaded.' });
+  if (items?.length || !$('news').children.length) tile('news', items?.length ? { sub: items[0].title, art: { date: new Date().toLocaleDateString('en-IN', { timeZone: IST, weekday: 'long', day: 'numeric', month: 'long' }), lines: items.slice(0, 8).map((n) => n.title) }, rows: items.slice(1, 3).map((n) => [n.title]) } : { sub: 'News could not be loaded.' });
   if (items) $('news').replaceChildren(...items.map((n) => el('li', {}, el('a', { href: n.link, target: '_blank', rel: 'noopener noreferrer' }, n.title), n.time ? el('span', { class: 'dim' }, `${day(n.time / 1000)}, ${clock(n.time / 1000)}`) : null)));
   else if (!$('news').children.length) $('news').replaceChildren(el('li', { class: 'dim' }, 'News could not be loaded.'));
 }
@@ -427,7 +427,7 @@ function select(symbol, scroll) {
     current = symbol;
     store.set('symbol', symbol);
     connect(); loadChart(); loadAnalysis();
-    renderWatch(); renderHead(); renderTech(); renderInvest();
+    renderWatch(); renderHead(); renderTech(); renderInvest(); renderTiles();
   }
   go('share');
   if (scroll) scrollTo(0, 0);

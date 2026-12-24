@@ -21,20 +21,18 @@ $('fold').addEventListener('click', () => toggle(ids, small.size !== ids.length)
 
 const parts = new Map(), drawn = new Map();
 for (const id of ids) {
-  const p = { text: el('div', { class: 'tile-text' }), art: el('div', { class: 'art' }), foot: el('div', { class: 'tile-foot' }) };
-  parts.set(id, p); $('home').append(el('article', { class: 'tile', id: `t-${id}` }, p.text, p.art, p.foot));
+  // The two buttons are made once: a tap is lost if its button is replaced halfway.
+  const p = { main: el('div', { class: 'tile-main' }), sub: el('p', { class: 'sub' }), fold: el('button', { type: 'button', class: 'fold', onclick: () => toggle([id], !small.has(id)) }), art: el('div', { class: 'art' }), foot: el('div', { class: 'tile-foot' }) };
+  parts.set(id, p); $('home').append(el('article', { class: 'tile', id: `t-${id}` }, el('div', { class: 'tile-top' }, el('h2', {}, el('button', { type: 'button', class: 'hit', onclick: () => go(id) }, TILES[id][0])), p.fold), p.main, p.sub, p.art, p.foot));
 }
 // c: { pill: [text, tone], big, sub, art, rows: [[left, right, tone, mark]], more }, where art is the picture's data.
 export function tile(id, c) { content.set(id, c); if (!$('home').hidden) draw(id); }
 function draw(id) {
-  const node = $(`t-${id}`), p = parts.get(id), c = content.get(id) ?? { sub: 'Loading…' }, tiny = small.has(id), name = TILES[id][0];
+  const node = $(`t-${id}`), p = parts.get(id), c = content.get(id) ?? { sub: 'Loading…' }, tiny = small.has(id);
   node.classList.toggle('small', tiny);
-  fill(p.text, [
-    el('div', { class: 'tile-top' }, el('h2', {}, el('button', { type: 'button', class: 'hit', 'data-key': `o${id}`, onclick: () => go(id) }, name)),
-      el('button', { type: 'button', class: 'fold', 'data-key': `f${id}`, 'aria-expanded': String(!tiny), 'aria-label': `${tiny ? 'Expand' : 'Collapse'} ${name}`, onclick: () => toggle([id], !tiny) })),
-    el('div', { class: 'tile-main' }, c.big != null && el('b', { class: 'big' }, c.big), c.pill && el('span', { class: `pill ${c.pill[1] ?? ''}` }, c.pill[0])),
-    c.sub && el('p', { class: 'sub' }, c.sub),
-  ]);
+  p.fold.setAttribute('aria-expanded', String(!tiny)); p.fold.setAttribute('aria-label', `${tiny ? 'Expand' : 'Collapse'} ${TILES[id][0]}`);
+  fill(p.main, [c.big != null && el('b', { class: 'big' }, c.big), c.pill && el('span', { class: `pill ${c.pill[1] ?? ''}` }, c.pill[0])]);
+  p.sub.textContent = c.sub ?? '';
   const key = c.art ? JSON.stringify(c.art) : '';
   if (drawn.get(id) !== key) { // the picture is left alone, and keeps moving, until its numbers change
     if (key && !drawn.get(id)) { node.classList.add('fresh'); setTimeout(() => node.classList.remove('fresh'), 2200); }

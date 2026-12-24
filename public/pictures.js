@@ -41,21 +41,23 @@ function fuse({ expiry, at, open, next }) {
 
 // Each option call runs along a lane from its stop to its target.
 function lanes({ list }) {
+  if (!list.length) list = ['Waiting for a call', '', ''].map((name, i) => ({ name, state: i ? 'empty' : 'open', from: 1 / 3, at: 1 / 3, result: '' }));
   return el('div', { class: 'lanes' }, el('div', { class: 'lane head' }, el('span', {}, ''), el('span', { class: 'ends' }, el('span', {}, 'Stop'), el('span', {}, 'Target')), el('span', {})),
     ...list.map((c, i) => el('div', { class: `lane ${c.state}` }, el('span', { class: 'who' }, c.name), el('span', { class: 'road', role: 'img', 'aria-label': `${Math.round(c.at * 100)}% of the way from stop to target` }, el('i', { class: 'begin', style: { left: `${c.from * 100}%` } }), el('i', { class: 'runner', style: { left: `${c.at * 100}%`, '--n': i } })), el('b', {}, c.result))));
 }
 
 // One lamp for every signal of the day.
-function lamps({ target, stop, open }) {
-  const all = [...Array(target).fill('won'), ...Array(open).fill('on'), ...Array(stop).fill('lost')], cols = Math.max(14, Math.ceil(Math.sqrt(all.length * 2.2))), step = 220 / cols, rows = Math.max(1, Math.ceil(all.length / cols));
-  return svg(220, Math.max(60, f(rows * step)), `${target} reached target, ${open} still open, ${stop} hit their stop`, ['won', 'on', 'lost'].flatMap((k) => [0, 1, 2].map((g) => s('g', { class: `lamp ${k}`, style: { '--n': g } }, all.flatMap((x, i) => (x === k && i % 3 === g ? [s('circle', { cx: f((i % cols + 0.5) * step), cy: f((Math.floor(i / cols) + 0.5) * step), r: f(step * 0.34) })] : []))))));
+function lamps({ target, stop, open, time }) {
+  const all = [...Array(target).fill('won'), ...Array(open).fill('on'), ...Array(time).fill('time'), ...Array(stop).fill('lost')], cols = Math.max(14, Math.ceil(Math.sqrt(all.length * 2.2))), step = 220 / cols, rows = Math.max(1, Math.ceil(all.length / cols));
+  return svg(220, Math.max(60, f(rows * step)), `${target} reached target, ${open} still open, ${time} closed on time, ${stop} hit their stop`, ['won', 'on', 'time', 'lost'].flatMap((k) => [0, 1, 2].map((g) => s('g', { class: `lamp ${k}`, style: { '--n': g } }, all.flatMap((x, i) => (x === k && i % 3 === g ? [s('circle', { cx: f((i % cols + 0.5) * step), cy: f((Math.floor(i / cols) + 0.5) * step), r: f(step * 0.34) })] : []))))));
 }
 
 // Open swing trades hang like pendulums: right is towards target, left towards stop.
 function pendulums({ list }) {
-  const n = Math.max(1, list.length), gap = Math.min(40, 170 / n);
+  if (!list.length) return svg(220, 118, 'No open swing trade yet', s('path', { class: 'beam', d: 'M14 8H206' }), s('g', { class: 'swing', style: { 'transform-origin': '110px 8px', '--n': 0 } }, s('path', { class: 'line', d: 'M110 8V78' }), s('circle', { class: 'ball none', cx: 110, cy: 89, r: 11 })), text(110, 116, 'Waiting for a trade', { 'text-anchor': 'middle' }));
+  const n = list.length, gap = Math.min(40, 170 / n);
   return svg(220, 118, 'Open swing trades, leaning right towards target or left towards stop', s('path', { class: 'beam', d: 'M14 8H206' }),
-    list.map((r, i) => { const x = 110 + (i - (n - 1) / 2) * gap; return s('g', { transform: `rotate(${f(clamp(r / 2, -1, 1) * -40)} ${f(x)} 8)` }, s('g', { class: 'swing', style: { 'transform-origin': `${f(x)}px 8px`, '--n': i } }, s('path', { class: 'line', d: `M${f(x)} 8V${84 - (i % 2) * 14}` }), s('circle', { class: r < 0 ? 'ball low' : 'ball', cx: f(x), cy: 92 - (i % 2) * 14, r: 11 }))); }),
+    list.map((r, i) => { const x = 110 + (i - (n - 1) / 2) * gap; return s('g', { transform: `rotate(${f(clamp(r / 2, -1, 1) * -24)} ${f(x)} 8)` }, s('g', { class: 'swing', style: { 'transform-origin': `${f(x)}px 8px`, '--n': i } }, s('path', { class: 'line', d: `M${f(x)} 8V${84 - (i % 2) * 14}` }), s('circle', { class: r < 0 ? 'ball low' : 'ball', cx: f(x), cy: 92 - (i % 2) * 14, r: 11 }))); }),
     text(14, 114, 'to stop'), text(206, 114, 'to target', { 'text-anchor': 'end' }));
 }
 
@@ -84,7 +86,7 @@ function candles({ bars }) {
 
 // Weather vanes: one arrow for each NIFTY 50 share.
 function vanes({ list }) {
-  return svg(220, 118, `${list.filter((v) => v > 0).length} shares up and ${list.filter((v) => v < 0).length} down`, list.map((v, i) => { const x = 11 + (i % 10) * 22, y = 12 + Math.floor(i / 10) * 23.5; return s('g', { transform: `translate(${x} ${f(y)}) rotate(${f(clamp(v / 2, -1, 1) * -90)})` }, s('path', { class: `vane ${v > 0 ? 'rise' : 'drop'}`, style: { '--n': i % 7 }, d: 'M-8-1.6H2V-6L9 0 2 6V1.6H-8z' })); }));
+  return svg(220, 118, `${list.filter((v) => v > 0).length} shares up and ${list.filter((v) => v < 0).length} down`, list.map((v, i) => { const x = 11 + (i % 10) * 22, y = 12 + Math.floor(i / 10) * 23.5; return s('g', { transform: `translate(${x} ${f(y)}) rotate(${f(clamp(v / 2, -1, 1) * -90)})` }, s('path', { class: `vane ${v > 0 ? 'rise' : v < 0 ? 'drop' : 'flat'}`, style: { '--n': i % 7 }, d: 'M-8-1.6H2V-6L9 0 2 6V1.6H-8z' })); }));
 }
 
 // Best and worst shares pull from the middle.
