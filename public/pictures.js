@@ -27,16 +27,16 @@ function plane({ start, points }) {
 
 // A fuse that burns through the day until the signal window, then fireworks.
 function fuse({ expiry, at, open, next }) {
-  const X = (m) => 14 + (m / 375) * 412, [a, b] = [X(285), X(340)], now = X(at), wave = (from, to) => { let d = `M${f(from)} ${f(66 + 7 * Math.sin(from / 26))}`; for (let x = from + 6; x < to; x += 6) d += `L${f(x)} ${f(66 + 7 * Math.sin(x / 26))}`; return d; };
-  const lit = expiry && open && at < 285, live = expiry && open && at >= 285 && at < 340, done = expiry && at >= 340;
+  const X = (m) => 14 + (m / 375) * 412, [a, b] = [X(195), X(340)], now = X(at), wave = (from, to) => { let d = `M${f(from)} ${f(66 + 7 * Math.sin(from / 26))}`; for (let x = from + 6; x < to; x += 6) d += `L${f(x)} ${f(66 + 7 * Math.sin(x / 26))}`; return d; };
+  const lit = expiry && open && at < 195, live = expiry && open && at >= 195 && at < 340, done = expiry && at >= 340;
   const rays = (x, y, r, n) => s('g', { class: 'burst', style: { '--n': n, 'transform-origin': `${f(x)}px ${y}px` } }, Array.from({ length: 12 }, (_, i) => { const w = (i / 12) * 6.283; return s('path', { class: i % 2 ? 'ray' : 'ray two', d: `M${f(x + Math.cos(w) * r * 0.35)} ${f(y + Math.sin(w) * r * 0.35)}L${f(x + Math.cos(w) * r)} ${f(y + Math.sin(w) * r)}` }); }));
-  return svg(440, 124, expiry ? 'A fuse burning towards the 14:00 to 14:55 signal window' : 'An unlit rocket, waiting for the next expiry day',
+  return svg(440, 124, expiry ? 'A fuse burning towards the 12:30 to 14:55 signal window' : 'An unlit rocket, waiting for the next expiry day',
     s('rect', { class: 'window', x: f(a), y: 16, width: f(b - a), height: 82, rx: 4 }),
     s('path', { class: 'line ash', d: wave(14, expiry ? Math.min(now, a) : 14) }), !done && !live && s('path', { class: 'line cord', d: wave(expiry ? Math.min(now, a) : 14, a) }),
     s('g', { class: live ? 'shake' : null }, s('path', { class: 'white', d: `M${f(a + 13)} 44l12-20 12 20z` }), s('rect', { class: 'body', x: f(a + 15), y: 44, width: 20, height: 34 }), s('path', { class: 'stripe', d: `M${f(a + 15)} 54l20-6v7l-20 6zM${f(a + 15)} 68l20-6v7l-20 6z` }), s('path', { class: 'line stick', d: `M${f(a + 25)} 78v18` })),
     lit && s('g', { transform: `translate(${f(now)} ${f(66 + 7 * Math.sin(now / 26))})` }, s('g', { class: 'spark' }, Array.from({ length: 9 }, (_, i) => s('path', { class: 'ray', d: 'M0-6V-17', transform: `rotate(${i * 40})` })), s('circle', { class: 'glow', r: 6 }))),
     live && [rays(a - 34, 44, 34, 0), rays(a + 78 > 420 ? 408 : a + 78, 34, 26, 1), rays(a - 100, 60, 22, 2)],
-    [['9:15', 14, 'start'], ['14:00', a, 'middle'], ['14:55', b, 'middle']].map(([t, x, w]) => text(x, 118, t, { 'text-anchor': w })), !expiry && next && text(14, 34, `Not lit today. Next: ${next}`));
+    [['9:15', 14, 'start'], ['12:30', a, 'middle'], ['14:55', b, 'middle']].map(([t, x, w]) => text(x, 118, t, { 'text-anchor': w })), !expiry && next && text(14, 34, `Not lit today. Next: ${next}`));
 }
 
 // Each option call runs along a lane from its stop to its target.

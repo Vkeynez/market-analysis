@@ -60,8 +60,13 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
   dearer than modelled on the one day checked, so trust the D grades more than the size of a loss.
 - About 70 setups were tested, so some B and C ratings will be chance.
 - Hero/zero covers NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY, each on its own expiry
-  day. Signals come between 14:00 and 14:55 and trades are sold by 15:15 (`lib/expiry.js`).
-- Hero/zero paper trades also buy the opposite option unless you untick that in the agent's settings.
+  day. Signals come between 14:00 and 14:55, except bounces (below), and trades are sold by 15:15 (`lib/expiry.js`).
+- "Return to the option's major low" watches the options' own one-minute charts from 12:30 and buys one
+  option, with a stop 10% under the low it held. It lost money in testing, on estimated prices.
+- After the close on expiry days the app saves the real one-minute option prices in `data/options/` (not when
+  `DATABASE_URL` is set). It must be running between 15:35 and midnight; the page can be closed. `node research/recorded.mjs` tests the
+  rule on them.
+- Hero/zero paper trades, except bounces, also buy the opposite option unless you untick that in the agent's settings.
   Both are sold when together they are worth 2.5 times their cost, or at 15:15. This lost money in testing too.
 - For SENSEX only the last traded price is free, so paper trades assume a 1% gap on each side of it.
 - Open interest by the minute is not public for past days, so "writers leaving" is shown but not rated.

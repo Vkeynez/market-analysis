@@ -60,7 +60,7 @@ function sensexDay(one) {
 }
 test('a SENSEX expiry: signal, paper trade, target; and no signal when the app was closed', async () => {
   const x = sensexDay(true);
-  await x.at(815); assert.deepEqual(x.engine.calls.hero.today, ['SENSEX']); assert.match(x.engine.calls.hero.note, /between 14:00 and 14:55/); assert.equal(x.engine.calls.hero.calls.length, 0);
+  await x.at(815); assert.deepEqual(x.engine.calls.hero.today, ['SENSEX']); assert.equal(x.engine.calls.hero.calls.length, 0);
   await x.at(835); x.c.oi = 900; await x.at(851);
   const call = x.engine.calls.hero.calls.find((k) => k.setupId === 'hero:range:atm');
   assert.equal(call.symbol, 'SENSEX'); assert.equal(call.option.strike, 82400); assert.equal(call.entry, 101); assert.ok(Math.abs(call.writers.change + 0.1) < 1e-9);

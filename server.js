@@ -13,7 +13,8 @@ import { Agent } from './lib/agent.js';
 import { Checker } from './lib/checker.js';
 import { openStore } from './lib/store.js';
 import { ALL_SETUPS } from './lib/setups.js';
-import { EXPIRY_SETUPS, PAIR_SETUPS } from './lib/expiry.js';
+import { recorder } from './lib/recorder.js';
+import { EXPIRY_SETUPS, PAIR_SETUPS, BOUNCE_SETUP } from './lib/expiry.js';
 import { CONTEXT_IDEAS } from './lib/playbook.js';
 import { kiteQuotes, kiteOption, kiteOptions, withKite } from './lib/kite.js';
 
@@ -47,7 +48,7 @@ const hub = new QuoteHub({
 // ---- trading calls, paper account and the two agents ----
 const store = await openStore();
 const ratings = JSON.parse(await readFile(join(ROOT, 'data/ratings.json'), 'utf8'));
-const engine = new Engine({ shares: constituents, universe: await provider.indexList(200), ratings, store });
+const engine = new Engine({ shares: constituents, universe: await provider.indexList(200), ratings, store, recorder: process.env.DATABASE_URL ? null : recorder(join(ROOT, 'data/options')) });
 const paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)])).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }])) });
 const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
@@ -120,7 +121,7 @@ const api = {
   '/api/news': () => cached('news', 5 * MIN, provider.news),
   '/api/calls': async () => { engine.watch(); return engine.snapshot(); },
   '/api/paper': async () => paperView(),
-  '/api/ratings': async () => ({ setups: [...ALL_SETUPS, ...EXPIRY_SETUPS, ...PAIR_SETUPS].map(({ rule, score, ...s }) => ({ ...s, rating: ratings.setups[s.id] ?? null })), hero: ratings.setups['hero:cheap'], ideas: CONTEXT_IDEAS, check: checker.view(), record: paper.record() }),
+  '/api/ratings': async () => ({ setups: [...ALL_SETUPS, ...EXPIRY_SETUPS, ...PAIR_SETUPS, BOUNCE_SETUP].map(({ rule, score, ...s }) => ({ ...s, rating: ratings.setups[s.id] ?? null })), hero: ratings.setups['hero:cheap'], ideas: CONTEXT_IDEAS, check: checker.view(), record: paper.record() }),
 };
 const done = (r) => { if (r?.ok === false) throw new Refused(r.error); return paperView(); };
 const actions = {

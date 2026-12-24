@@ -12,7 +12,7 @@ const STATUS = { open: 'Open', new: 'New: buy at the next open', target: 'Hit ta
 const SECTIONS = [
   ['intraday', 'Intraday shares', 'NIFTY 50 shares, closed by 15:10 the same day.'],
   ['options', 'Index options', 'NIFTY and BANK NIFTY direction, using an at-the-money option with at least three days left.'],
-  ['hero', 'Expiry day: hero or zero', 'NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY options on the day they expire. Signals from 14:00 to 14:55, sold by 15:15.'],
+  ['hero', 'Expiry day: hero or zero', 'NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY options on the day they expire. Bounces from an option\'s own low come from 12:30, the other signals from 14:00, and the last at 14:55. All are sold by 15:15.'],
   ['swing', 'Swing trades', 'NIFTY 200 shares, held for up to 20 trading days.'],
   ['long', 'Long term', ''],
 ];
@@ -35,10 +35,10 @@ const optionName = (o) => `${num(o.strike, 0)} ${o.type === 'CE' ? 'call' : 'put
 function card(c) {
   const o = c.option, held = paper?.positions.some((p) => p.callId === c.id), over = !['open', 'new'].includes(c.status);
   const canTrade = !over && !failed && calls.session.state === 'open' && calls.current?.live;
-  const both = c.kind === 'hero' && paper?.settings.both, two = both && c.other;
+  const both = c.kind === 'hero' && !c.alone && paper?.settings.both, two = both && c.other;
   const rows = two ? [[over ? 'Price at the end' : 'Option price', `${rs(o.last)}${o.estimated ? ' (last trade)' : ''}`], ['Price at signal', rs(c.entry)], ['Opposite option', `${optionShort(c.other).trim()} at ${rs(c.other.entry)}`], ['Target for both', `${rs(c.other.sellAt)} together`], ['Can lose', `${rs((c.entry + c.other.entry) * o.lot, 0)} a lot of each, all of it`]] : o
     ? over && c.kind !== 'hero' ? [['Index entry', num(c.entry)], ['Index stop', num(c.stop)], ['Index target', num(c.target)]]
-      : [[over ? 'Price at the end' : 'Option price', o.bid && o.ask && !o.estimated ? `${rs(o.bid)} to ${rs(o.ask)}` : `${rs(o.last)}${o.estimated ? ' (last trade)' : ''}`], ...(c.kind === 'hero' ? [['Price at signal', rs(c.entry)], [c.status === 'target' ? 'Target, reached' : over ? 'Target, not reached' : 'Target', rs(c.target)], ...(c.stop ? [['Stop', rs(c.stop)]] : []), ['Can lose', `${rs(c.entry * o.lot, 0)} a lot, all of it`]]
+      : [[over ? 'Price at the end' : 'Option price', o.bid && o.ask && !o.estimated ? `${rs(o.bid)} to ${rs(o.ask)}` : `${rs(o.last)}${o.estimated ? ' (last trade)' : ''}`], ...(c.kind === 'hero' ? [['Price at signal', rs(c.entry)], ...(c.alone ? [['Earlier low, then this one', `${rs(c.low)}, then ${rs(c.held)}`]] : []), [c.status === 'target' ? 'Target, reached' : over ? 'Target, not reached' : 'Target', rs(c.target)], ...(c.stop ? [['Stop', rs(c.stop)]] : []), ['Can lose', `${rs(c.entry * o.lot, 0)} a lot, all of it`]]
       : [['Index entry', num(c.entry)], ['Index stop', `${num(c.stop)}${o.stop ? ` (option about ${rs(o.stop)})` : ''}`], ['Index target', `${num(c.target)}${o.target ? ` (option about ${rs(o.target)})` : ''}`], ['Lot', `${o.lot}, about ${rs((o.ask ?? o.last) * o.lot, 0)}`]])]
     : [['Entry', rs(c.entry)], ['Stop', rs(c.stop)], ['Target', rs(c.target)], ['Last price', rs(c.last)]];
   const done = paper?.closed.filter((p) => p.callId === c.id) ?? [], made = done.reduce((t, p) => t + p.pnl, 0);
@@ -109,9 +109,9 @@ function drawAgent() {
       el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`)))),
       el('label', {}, el('input', { type: 'checkbox', checked: s.both, 'data-key': 'both', onchange: (e) => set({ both: e.target.checked }) }), ' Hero/zero: buy the opposite option too')),
     paper.storeError && el('p', { class: 'say', role: 'alert' }, `The account is not being saved: ${paper.storeError}`),
-    s.on && el('p', { class: 'note' }, 'It takes only new signals, up to 10 minutes old. Signals from before it was switched on are left alone.'),
+    s.on && el('p', { class: 'note' }, 'It takes only new signals, up to 10 minutes old (5 for a bounce from an option\u2019s own low). Signals from before it was switched on are left alone.'),
     ...(ratings ? s.kinds : []).filter((k) => k !== 'hero' && !ratings.setups.some((x) => x.kind === k && x.rating && 'ABCD'.indexOf(x.rating.grade) >= 0 && x.rating.grade <= s.minGrade)).map((k) => el('p', { class: 'note' }, `${KINDS[k]}: nothing will be traded, because no setup is rated ${s.minGrade} or better.`)),
-    s.kinds.includes('hero') && el('p', { class: 'note' }, `Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account${s.both ? ', for both sides together. Both are sold when together they are worth 2.5 times what they cost (150% profit before charges), or at 15:15' : ''}.`),
+    s.kinds.includes('hero') && el('p', { class: 'note' }, `Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account${s.both ? ', for both sides together. Both are sold when together they are worth 2.5 times what they cost (150% profit before charges), or at 15:15' : ''}. A bounce from an option\u2019s own low is bought alone, with a stop.`),
     said('settings'),
     el('h3', {}, 'Open trades'),
     paper.positions.some((p) => p.option) && el('p', { class: 'note' }, feedNote()),
@@ -185,8 +185,8 @@ function drawTiles() {
   const { hero, options, intraday, swing, long } = calls.calls, good = (x) => x.filter((c) => !lost(c)), open = (x) => x.filter((c) => ['open', 'new'].includes(c.status));
   const wait = calls.loaded.day ? null : { sub: 'Loading prices…' };
   const now = new Date(calls.now + 19800e3), when = !cur || cur.date === now.toISOString().slice(0, 10) ? 'today' : `on ${isoDay(cur.date)}`, at = Math.min(375, Math.max(0, now.getUTCHours() * 60 + now.getUTCMinutes() - 555)), openNow = calls.session.state === 'open';
-  const next = hero.next?.[0], who = hero.today?.length ? (hero.today.length > 2 ? `${hero.today.length} expire` : hero.today.join(', ')) : null, left = who && openNow && at < 285 ? 840 : who && openNow && at < 340 ? 895 : null;
-  tile('hero', { big: who ?? (next ? isoDay(next.date) : null), pill: left ? [el('span', { 'data-until': left, 'data-words': left === 840 ? 'Opens in' : 'Closes in' }, '…')] : who ? [hero.today.length > 2 ? 'Today' : 'Expires today'] : next ? ['Next expiry'] : null, sub: hero.calls.length ? hero.note.replace('No signal yet.', 'Signals come until 14:55.') : hero.note,
+  const next = hero.next?.[0], who = hero.today?.length ? (hero.today.length > 2 ? `${hero.today.length} expire` : hero.today.join(', ')) : null, left = who && openNow && at < 195 ? 750 : who && openNow && at < 340 ? 895 : null;
+  tile('hero', { big: who ?? (next ? isoDay(next.date) : null), pill: left ? [el('span', { 'data-until': left, 'data-words': left === 750 ? 'Opens in' : 'Closes in' }, '…')] : who ? [hero.today.length > 2 ? 'Today' : 'Expires today'] : next ? ['Next expiry'] : null, sub: hero.calls.length ? hero.note.replace('No signal yet.', 'Signals come until 14:55.') : hero.note,
     art: { expiry: Boolean(who), at: who ? at : 0, open: openNow, next: next && isoDay(next.date) },
     rows: hero.calls.slice(0, 3).map((c) => [optionShort(c), outcome(c)]), more: 'Every way of trading this window lost money in testing' }); tick();
   const o = good(options), n = calls.context.NIFTY, c = n?.chain, place = (x, v) => Math.min(1, Math.max(0, (v - x.stop) / (x.target - x.stop)));
