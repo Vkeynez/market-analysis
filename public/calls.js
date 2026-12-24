@@ -1,5 +1,6 @@
 // Trading calls, the paper-trading agent and the backtest ratings.
 import { $, el, get, post, num, signed, pct, tone, isoDay, code, store, pairs, fill } from '/dom.js';
+import { tile } from '/home.js';
 
 const rs = (v, d = 2) => (v == null ? '–' : `₹${num(v, d)}`);
 const money = (v) => (v == null ? '–' : `${v < 0 ? '−' : v > 0 ? '+' : ''}₹${num(Math.abs(v), 0)}`);
@@ -63,16 +64,16 @@ function group(id, title, sub) {
   if (id === 'hero' && !x.today?.length && x.next?.length) empty += ` Next: ${x.next.filter((n) => n.date === x.next[0].date).map((n) => n.name).join(', ')} on ${isoDay(x.next[0].date)}.`;
   const tested = id === 'hero' && ratings ? ratings.setups.filter((s) => s.kind === 'hero' && s.rating?.trades).map((s) => s.rating.avg * 100) : [];
   const odds = tested.length > 0 && `In testing, all ${tested.length} ways of trading this window ${Math.max(...tested) < 0 ? `lost money: ${num(-Math.max(...tested), 0)}% to ${num(-Math.min(...tested), 0)}% of the option price per trade on average` : `averaged ${pct(Math.min(...tested), 0)} to ${pct(Math.max(...tested), 0)} per trade`}.`;
-  return el('section', { class: 'group' }, el('h3', {}, title, list.length ? el('span', { class: 'dim' }, ` ${list.length}`) : ''), el('p', { class: 'note' }, sub),
+  return el('section', { class: 'group', 'data-kind': id }, el('h3', {}, title, list.length ? el('span', { class: 'dim' }, ` ${list.length}`) : ''), el('p', { class: 'note' }, sub),
     odds && el('p', { class: 'note' }, odds),
     id === 'hero' && x.today?.length > 0 && paper && !(paper.settings.on && paper.settings.kinds.includes('hero')) && el('p', { class: 'say' }, 'The agent will not take these by itself: turn it on and tick Hero/zero, or press Paper trade on a card.'),
     list.length ? el('ul', { class: 'cards' }, shown.map(card)) : el('p', { class: 'empty' }, empty),
     list.length > SHOWN && el('button', { type: 'button', class: 'more', 'data-key': `m${id}`, onclick: () => { expanded.has(id) ? expanded.delete(id) : expanded.add(id); draw(); } }, expanded.has(id) ? 'Show fewer' : `Show all ${list.length}`));
 }
 function longGroup(title, x) {
-  if (!x) return el('section', { class: 'group' }, el('h3', {}, title), el('p', { class: 'empty' }, calls.problems['Daily prices'] ? 'Daily prices could not be loaded. Trying again.' : 'Loading a year of prices…'));
+  if (!x) return el('section', { class: 'group', 'data-kind': 'long' }, el('h3', {}, title), el('p', { class: 'empty' }, calls.problems['Daily prices'] ? 'Daily prices could not be loaded. Trying again.' : 'Loading a year of prices…'));
   const r = ratings?.setups.find((s) => s.id === x.setupId)?.rating;
-  return el('section', { class: 'group' }, el('h3', {}, title, ' ', chip(x.grade)), el('p', { class: 'note' }, `${x.how} Hold all ${x.count} in equal amounts, not a few picks. List of ${isoDay(x.asOf)}.`),
+  return el('section', { class: 'group', 'data-kind': 'long' }, el('h3', {}, title, ' ', chip(x.grade)), el('p', { class: 'note' }, `${x.how} Hold all ${x.count} in equal amounts, not a few picks. List of ${isoDay(x.asOf)}.`),
     r && el('p', { class: 'note' }, `In testing (${isoDay(r.from, true)} to ${isoDay(r.to, true)}) this made ${share(r.yearly)} a year against ${share(r.market)} for the average share, but fell ${share(-r.worstFall)} at its worst.`),
     el('ol', { class: 'picks' }, x.rows.map((c) => el('li', {}, el('button', { type: 'button', 'data-key': c.id, onclick: () => document.dispatchEvent(new CustomEvent('open-share', { detail: c.symbol })) }, c.name), el('span', {}, rs(c.last)), el('span', { class: tone(c.yearReturn), title: 'Rise over the 11 months used for the ranking' }, pct(c.yearReturn * 100, 0))))));
 }
@@ -156,7 +157,34 @@ function drawRatings() {
     el('p', {}, 'Averages are per trade; long-term rows are per month. Option results use modelled prices, because past option prices by the minute are not public. Many setups were tested, so a B or C can still be chance.'),
   ]);
 }
-function draw() { drawCalls(); drawAgent(); }
+// ---- cards on the board ----
+const pill = (n) => [money(n), tone(n)];
+const optionShort = (c) => `${c.name} ${num(c.option.strike, 0)} ${c.option.type === 'CE' ? 'call' : 'put'}`;
+const outcome = (c) => (c.status === 'open' ? (c.r == null ? 'Open' : `${signed(Math.round(c.r * 10) / 10 || 0, 1)} × risk`) : STATUS[c.status]);
+function drawTiles() {
+  const alert = $('calls-alert'), cur = calls?.current, stale = cur?.live && cur.ageMin > 10;
+  alert.hidden = !(failed || stale || (calls && Object.keys(calls.problems).length)); alert.textContent = alert.hidden ? '' : failed && !calls ? `${failed} Trying again.` : $('calls-when').textContent;
+  if (paper) tile('paper', { big: rs(paper.equity, 0), pill: pill(paper.today), sub: paper.settings.on ? `Agent is on, trading ${paper.settings.kinds.map((k) => KINDS[k].toLowerCase()).join(', ')}` : 'Agent is off',
+    rows: paper.positions.slice(0, 5).map((p) => [p.option ? optionShort(p) : p.name, money(p.pnl), tone(p.pnl)]), more: paper.positions.length ? `${paper.positions.length} open ${paper.positions.length === 1 ? 'trade' : 'trades'}, ${paper.closedCount} finished` : `No open trades, ${paper.closedCount} finished` });
+  if (ratings) { const n = (g) => ratings.setups.filter((s) => s.rating?.grade === g).length; tile('ratings', { big: `${n('A') + n('B')} of ${ratings.setups.length}`, sub: 'setups made money in testing', rows: ['A', 'B', 'C', 'D'].map((g) => [`Rated ${g}`, String(n(g))]) }); }
+  if (!calls) return;
+  const { hero, options, intraday, swing, long } = calls.calls, good = (x) => x.filter((c) => !lost(c)), open = (x) => x.filter((c) => ['open', 'new'].includes(c.status));
+  const wait = calls.loaded.day ? null : { sub: 'Loading prices…' };
+  const now = new Date(calls.now + 19800e3), at = Math.min(100, Math.max(0, ((now.getUTCHours() * 60 + now.getUTCMinutes() - 555) / 375) * 100));
+  const next = hero.next?.[0], who = hero.today?.length ? hero.today.map((s) => (s === 'BANKNIFTY' ? 'BANK NIFTY' : s === 'FINNIFTY' ? 'FIN NIFTY' : s === 'MIDCPNIFTY' ? 'MIDCAP NIFTY' : s)).join(', ') : null;
+  tile('hero', { big: who ?? (next ? isoDay(next.date) : null), pill: who ? [hero.calls.length ? `${open(hero.calls).length} open` : 'Expires today'] : next ? ['Next expiry'] : null, sub: hero.note,
+    art: who && el('div', { class: 'clock', role: 'img', 'aria-label': 'Trading day from 9:15 to 15:30, with the signal window from 14:00 to 14:55' }, el('i', { class: 'window' }), calls.session.state === 'open' && el('i', { class: 'now', style: { left: `${at}%` } }), el('span', {}, '9:15'), el('span', { class: 'w' }, '14:00 to 14:55'), el('span', {}, '15:30')),
+    rows: hero.calls.slice(0, 4).map((c) => [optionShort(c), outcome(c)]), more: 'Every way of trading this window lost money in testing' });
+  const o = good(options), n = calls.context.NIFTY, c = n?.chain;
+  tile('options', wait ?? { big: `${open(o).length} open`, pill: [`${o.length} today`], sub: 'Calls on NIFTY and BANK NIFTY rated C or better', rows: o.slice(0, 5).map((x) => [x.option ? optionShort(x) : x.name, outcome(x)]), more: o.length ? null : 'No call yet today' });
+  const best = good(intraday), count = (s) => intraday.filter((x) => x.status === s).length;
+  tile('intraday', wait ?? { big: best.length ? `${open(best).length} open` : 'No trade', pill: [`${intraday.length} signals`], sub: best.length ? 'Calls rated C or better' : 'Today\'s signals all come from setups that lost money in testing', rows: best.length ? best.slice(0, 5).map((x) => [`${x.time} ${x.name}`, outcome(x)]) : [['Reached target', String(count('target'))], ['Hit stop', String(count('stop'))], ['Still open', String(count('open'))]] });
+  const sw = good(swing); tile('swing', calls.loaded.daily ? { big: `${sw.filter((x) => x.status === 'new').length} new`, pill: [`${open(sw).length} open`], sub: 'Rated C or better, held for days to weeks', rows: sw.slice(0, 5).map((x) => [x.name, x.status === 'new' ? 'New' : outcome(x)]) } : { sub: 'Loading a year of prices…' });
+  tile('long', long ? { big: `${long.count} shares`, pill: [`Rated ${long.grade}`], sub: long.setup, rows: long.rows.slice(0, 5).map((x) => [x.name, pct(x.yearReturn * 100, 0), tone(x.yearReturn)]), more: 'Rise over the 11 months used for the ranking' } : { sub: 'Loading a year of prices…' });
+  const f = calls.context.flows;
+  tile('chain', c ? { big: num(c.pcr), pill: ['Put/call ratio'], sub: `NIFTY options to ${isoDay(c.expiry)}`, rows: [['Most call interest at', num(c.callWall, 0)], ['Most put interest at', num(c.putWall, 0)], ['Max pain', num(c.maxPain, 0)], ...(f ? [[`Foreign investors, ${isoDay(f.date)}`, `${signed(f.fii, 0)} cr`, tone(f.fii)], ['Domestic institutions', `${signed(f.dii, 0)} cr`, tone(f.dii)]] : [])] } : { sub: 'Loading the option chain…' });
+}
+function draw() { drawCalls(); drawAgent(); drawTiles(); }
 
 const calm = async (job) => { try { await job(); } catch { /* the next try is scheduled */ } };
 async function loadCalls() {
@@ -169,7 +197,7 @@ async function loadCalls() {
 // Open trades are refreshed far more often than the calls.
 setInterval(async () => {
   if (document.hidden || !paper?.positions.length || calls?.session.state !== 'open' || busy.size || document.activeElement?.tagName === 'SELECT') return;
-  await calm(async () => { paper = await get('/api/paper'); drawAgent(); });
+  await calm(async () => { paper = await get('/api/paper'); drawAgent(); drawTiles(); });
 }, 3000);
 let ratingTimer;
 async function loadRatings() {

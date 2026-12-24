@@ -13,6 +13,11 @@ npm run check    # can this computer reach the data sources?
 Needs Node 20 or later. No API key needed. `PORT` changes the port. `HOST=0.0.0.0` lets other
 devices open the page, and then `APP_PASSWORD` (10 or more characters) is required.
 
+
+The page is a board of cards. Tap a card to open it in full, and press Back, Esc or the browser's
+back button to return. The arrow on a card makes it small or large, and **Collapse all** does it for
+every card. Your choice is remembered in that browser; phones start with small cards.
+
 ## What is on the page
 
 - **Market strip:** NIFTY 50, SENSEX, BANK NIFTY, India VIX, USD/INR, Brent.

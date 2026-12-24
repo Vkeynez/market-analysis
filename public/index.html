@@ -15,35 +15,41 @@
     <input id="q" type="search" placeholder="Search any NSE or BSE share" aria-label="Search shares" autocomplete="off" role="combobox" aria-expanded="false" aria-controls="hits">
     <ul id="hits" role="listbox" aria-label="Search results" hidden></ul>
   </div>
+  <button id="fold" type="button" class="act">Collapse all</button>
   <p id="status" role="status">Connecting…</p>
 </header>
 <p id="problem" role="alert" hidden></p>
 
 <section id="indices" aria-label="Market overview"></section>
+<p id="calls-alert" role="alert" hidden></p>
 
+<main>
+<div id="home"></div>
+<div id="sheet" hidden>
+  <div class="sheet-head"><h2 id="sheet-title" tabindex="-1"></h2><button id="close" type="button" class="act">Back</button></div>
+  <div id="sheet-body">
 <section id="calls" aria-labelledby="calls-h">
   <div class="bar">
-    <div><h2 id="calls-h">Trading calls</h2><p id="calls-when" class="note">Loading prices…</p></div>
+    <div><h2 id="calls-h" class="dup">Trading calls</h2><p id="calls-when" class="note">Loading prices…</p></div>
     <label class="switch"><input id="show-lost" type="checkbox"> Show calls that lost in testing</label>
   </div>
   <div id="call-list"></div>
 </section>
 
-<div id="desk">
-  <section id="agent" aria-labelledby="agent-h">
-    <div class="bar"><h2 id="agent-h">Paper-trading agent</h2><button id="agent-on" type="button" class="act" aria-pressed="false">Turn on</button></div>
+<section id="agent" aria-labelledby="agent-h">
+    <div class="bar"><h2 id="agent-h" class="dup">Paper-trading agent</h2><button id="agent-on" type="button" class="act" aria-pressed="false">Turn on</button></div>
     <div id="agent-body"></div>
   </section>
-  <section id="signals" aria-labelledby="signals-h"><h2 id="signals-h">Option chain and big money</h2><div id="signals-body"></div></section>
-</div>
+
+<section id="signals" aria-labelledby="signals-h"><h2 id="signals-h" class="dup">Option chain and big money</h2><div id="signals-body"></div></section>
 
 <section id="ratings" aria-labelledby="ratings-h">
-  <div class="bar"><div><h2 id="ratings-h">Backtest ratings</h2><p id="ratings-when" class="note"></p></div><div id="rating-kinds" class="seg" role="group" aria-label="Type of setup"></div></div>
+  <div class="bar"><div><h2 id="ratings-h" class="dup">Backtest ratings</h2><p id="ratings-when" class="note"></p></div><div id="rating-kinds" class="seg" role="group" aria-label="Type of setup"></div></div>
   <div class="scroll" tabindex="0" role="region" aria-label="Backtest ratings"><table class="grid"><thead id="rating-head"></thead><tbody id="rating-rows"></tbody></table></div>
   <div id="rating-key" class="note"></div>
 </section>
 
-<main>
+<div id="share">
   <section id="watch" aria-labelledby="watch-h">
     <h2 id="watch-h">Watchlist</h2>
     <ul id="watchlist"></ul>
@@ -83,21 +89,23 @@
     </div>
     <div id="invest" role="tabpanel" aria-labelledby="tab-invest" hidden></div>
   </section>
-</main>
+</div>
 
-<div class="lower">
-  <section aria-labelledby="scan-h" id="scan">
-    <div class="bar"><h2 id="scan-h">NIFTY 50 scanner</h2><div id="views" class="seg" role="group" aria-label="Filter shares"></div></div>
+<section aria-labelledby="scan-h" id="scan">
+    <div class="bar"><h2 id="scan-h" class="dup">NIFTY 50 scanner</h2><div id="views" class="seg" role="group" aria-label="Filter shares"></div></div>
     <div id="breadth"></div>
     <div class="scroll" tabindex="0" role="region" aria-label="NIFTY 50 shares"><table><thead><tr id="cols"></tr></thead><tbody id="rows"></tbody></table></div>
   </section>
-  <div>
-    <section aria-labelledby="sec-h"><h2 id="sec-h">Sectors and segments today</h2><ul id="sectors"></ul></section>
-    <section aria-labelledby="news-h"><h2 id="news-h">Market news</h2><ul id="news"></ul><p class="note">Headlines from Business Standard</p></section>
+
+<section id="market" aria-labelledby="sec-h"><h2 id="sec-h">Sectors and segments today</h2><ul id="sectors"></ul></section>
+
+<section id="news-view" aria-labelledby="sheet-title"><ul id="news"></ul><p class="note">Headlines from Business Standard</p></section>
   </div>
 </div>
+</main>
 <footer>For your own study, not investment advice. The paper account uses no real money and cannot place real orders. Prices come from Yahoo Finance, Upstox and NSE and can be late: check your broker before you act.</footer>
 <script src="/vendor/charts/lightweight-charts.standalone.production.js"></script>
+<script type="module" src="/home.js"></script>
 <script type="module" src="/app.js"></script>
 <script type="module" src="/calls.js"></script>
 </body>

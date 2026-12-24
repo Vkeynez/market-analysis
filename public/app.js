@@ -1,4 +1,5 @@
 import { $, el, get, num, signed, pct, tone, clock, day, code, store, pairs, fill } from '/dom.js';
+import { tile, go } from '/home.js';
 import { sma, rsi, vwap, istDate, technicals, fundamentalsView, annualReturn, positionSize } from '/lib/analysis.js';
 
 const LC = window.LightweightCharts;
@@ -73,7 +74,7 @@ function renderStatus() {
 }
 
 function renderQuotes() {
-  renderStatus(); renderIndices(); renderWatch(); renderHead(); renderTech(); renderInvest(); renderScan(); renderSectors();
+  renderStatus(); renderIndices(); renderWatch(); renderHead(); renderTech(); renderInvest(); renderScan(); renderSectors(); renderTiles();
 }
 
 function renderIndices() {
@@ -366,8 +367,21 @@ function renderSectors() {
     el('span', {}, s.name), el('span', { class: 'dv', 'aria-hidden': 'true' }, el('i', { class: s.v >= 0 ? 'p' : 'n', style: { width: `${(Math.abs(s.v) / max) * 50}%` } })), el('span', { class: tone(s.v) }, pct(s.v))))));
 }
 
+// ---- cards on the board ----
+function renderTiles() {
+  const q = quotes.get(current), all = config.nifty50.map((s) => quotes.get(s.symbol)).filter((x) => x?.changePct != null).sort((a, b) => b.changePct - a.changePct);
+  const line = (x) => [nameOf(x.symbol), pct(x.changePct), tone(x.changePct)];
+  tile('share', { big: q?.price == null ? null : num(q.price), pill: q && [pct(q.changePct), tone(q.change)], sub: nameOf(current), rows: watch.map((w) => quotes.get(w.symbol)).filter(Boolean).slice(0, 6).map(line), more: 'Chart, checks, position size and watchlist' });
+  if (!all.length) return;
+  const up = all.filter((x) => x.changePct > 0).length, down = all.filter((x) => x.changePct < 0).length;
+  tile('scan', { big: pct(all[0].changePct), sub: `${nameOf(all[0].symbol)}, best of the NIFTY 50 today`, rows: [...all.slice(0, 3), ...all.slice(-3)].map(line) });
+  const sectors = config.sectors.map((s) => quotes.get(s.symbol)).filter((x) => x?.changePct != null).sort((a, b) => b.changePct - a.changePct);
+  tile('market', { big: `${up} up, ${down} down`, sub: 'NIFTY 50 shares today', art: el('div', { class: 'bread', 'aria-hidden': 'true' }, el('i', { style: { flex: up, background: 'var(--up)' } }), el('i', { style: { flex: all.length - up - down, background: 'var(--line)' } }), el('i', { style: { flex: down, background: 'var(--down)' } })), rows: [...sectors.slice(0, 3), ...sectors.slice(-3)].map(line) });
+}
+
 async function loadNews() {
   const items = await get('/api/news').catch(() => null);
+  tile('news', items?.length ? { sub: items[0].title, rows: items.slice(1, 5).map((n) => [n.title]) } : { sub: 'News could not be loaded.' });
   if (items) $('news').replaceChildren(...items.map((n) => el('li', {}, el('a', { href: n.link, target: '_blank', rel: 'noopener noreferrer' }, n.title), n.time ? el('span', { class: 'dim' }, `${day(n.time / 1000)}, ${clock(n.time / 1000)}`) : null)));
   else if (!$('news').children.length) $('news').replaceChildren(el('li', { class: 'dim' }, 'News could not be loaded.'));
 }
@@ -412,7 +426,8 @@ function select(symbol, scroll) {
     connect(); loadChart(); loadAnalysis();
     renderWatch(); renderHead(); renderTech(); renderInvest();
   }
-  if (scroll) $('stock').scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  go('share');
+  if (scroll) scrollTo(0, 0);
 }
 $('star').addEventListener('click', () => toggleWatch(current));
 
@@ -435,5 +450,7 @@ showTab(store.get('tab', 'trade') === 'invest' ? 'invest' : 'trade');
 renderQuotes(); connect(); loadChart(); loadAnalysis(); loadNews();
 setInterval(() => { if (!document.hidden && isOpen()) { loadChart({ quiet: true }); loadAnalysis({ quiet: true }); } }, 60_000);
 setInterval(() => { if (!document.hidden) loadNews(); }, 10 * 60_000);
+// A chart drawn while its view was hidden has no size, so it is drawn again.
+document.addEventListener('view', (e) => { if (e.detail === 'share') drawChart(); });
 // The trading calls ask for a share's chart this way.
 document.addEventListener('open-share', (e) => select(e.detail, true));
