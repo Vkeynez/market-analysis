@@ -7,6 +7,7 @@ npm install
 npm start        # http://127.0.0.1:3000
 npm test
 npm run start:mac  # on a Mac whose security software replaces certificates
+npm run start:kite # the same, with live prices from Kite (run `kite auth login` first, each morning)
 npm run check    # can this computer reach the data sources?
 ```
 
