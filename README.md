@@ -27,6 +27,9 @@ motion, and switch between light and dark. Your choices are remembered in that b
 - **Trading calls:** intraday shares, index options, expiry-day hero/zero, swing and
   long term, each with entry, stop, target and its backtest rating.
   Tap a card to see why the call was made, when, how to trade it, and the profit and loss in rupees and percent.
+- **SMC:** a page for Smart Money Concepts, for intraday, options and swing. It has about 25 concepts for day trades and
+  21 for swing (liquidity, structure, order blocks and gaps, premium and discount, and combinations), each with
+  its rating, today's results and its calls. "High volume and volatile" applies them to the busiest shares of the NIFTY 200.
 - **India or World:** the switch above the indices shows markets that trade through the night:
   crypto, index futures, metals, energy, currencies, and GIFT Nifty when NSE gives its price.
 - **Market light and sources:** the top bar says if the Indian market is live or closed. The letters
@@ -58,14 +61,22 @@ use it, so a rating describes exactly the rule shown on the page.
 | C | Mixed or close to zero |
 | D | Lost money after costs. Hidden unless you ask to see them |
 
-No setup is rated A. Every intraday share setup is rated D. Limits to know:
+Swing and long-term setups are compared with the average share: D there means it did worse than that.
+
+No setup is rated A. Every intraday share setup with enough trades is rated D, except one for busy shares that is close to zero (C). Limits to know:
 
 - Option results use modelled prices, because past option prices by the minute are not public:
   Black-Scholes with India VIX for index options, and for expiry-day signals a curve fitted to
   NIFTY and BANK NIFTY opening prices, scaled by VIX and time left. SENSEX, FIN NIFTY and
   MIDCAP NIFTY use that curve without option prices of their own. Real SENSEX options were
   dearer than modelled on the one day checked, so trust the D grades more than the size of a loss.
-- About 70 setups were tested, so some B and C ratings will be chance.
+- About 220 setups were tested, so some B and C ratings will be chance.
+- The SMC rules are in `lib/smc.js`. A rule only uses bars that have closed, and a test checks that. On past prices the
+  intraday ones lost money after costs, apart from "power of three" on busy shares, which came out near zero.
+- Busy shares are up to 30 from the NIFTY 200, outside the NIFTY 50, with 1.5 times their usual volume for the time of day and a usual
+  daily move above 2%. They are picked every five minutes from 09:40 to 14:05,
+  and once more if the app is opened later.
+- The agent can hold one SMC option trade and one from the other rules on the same index.
 - Hero/zero covers NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY, each on its own expiry
   day. Signals come between 14:00 and 14:55, except bounces (below), and trades are sold by 15:15 (`lib/expiry.js`).
 - "Return to the option's major low" watches the options' own one-minute charts from 12:30 and buys one

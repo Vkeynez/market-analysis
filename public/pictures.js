@@ -47,6 +47,12 @@ function ring({ target, stop, open, time }) {
     s('text', { x: 70, y: 74, 'text-anchor': 'middle', class: 'mid' }, String(Math.round((target / all) * 100)), '%'), s('text', { x: 70, y: 92, 'text-anchor': 'middle' }, 'hit target'));
 }
 
+// One square for each SMC signal, in the order they came.
+function squares({ list }) {
+  const words = { target: 'hit target', stop: 'hit stop', time: 'closed on time', open: 'still open' };
+  return el('div', { class: 'squares', role: 'img', 'aria-label': Object.entries(words).map(([k, t]) => `${list.filter((x) => x === k).length} ${t}`).join(', ') }, list.map((k, i) => el('i', { class: k, style: { '--n': Math.min(i, 40) } })));
+}
+
 // Open swing trades: right of the line is towards target, left towards stop.
 function swings({ list }) {
   if (!list.length) return el('p', { class: 'none' }, 'No open swing trade yet.');
@@ -115,4 +121,4 @@ function grades({ counts }) {
   return el('div', { class: 'grades', role: 'img', 'aria-label': counts.map((n, i) => `${n} rated ${'ABCD'[i]}`).join(', ') }, counts.map((n, i) => el('div', { class: `g${'ABCD'[i]}`, style: { flex: Math.max(n, 3) } }, el('i'), el('b', {}, 'ABCD'[i]), el('span', {}, n))));
 }
 
-export const PICTURES = { paper: equity, hero: dayline, options: lanes, intraday: ring, swing: swings, long: climbs, chain: between, share: candles, market: heatmap, scan: pull, ratings: grades };
+export const PICTURES = { paper: equity, hero: dayline, options: lanes, intraday: ring, swing: swings, long: climbs, smc: squares, chain: between, share: candles, market: heatmap, scan: pull, ratings: grades };

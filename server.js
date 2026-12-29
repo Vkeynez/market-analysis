@@ -181,6 +181,7 @@ const api = {
   },
   '/api/news': () => cached('news', 5 * MIN, provider.news),
   '/api/calls': async () => { engine.watch(); return engine.snapshot(); },
+  '/api/smc': async (url) => { const kind = url.searchParams.get('kind'); if (!['intraday', 'options', 'swing'].includes(kind)) throw new BadRequest('Unknown kind'); return engine.smc(kind); },
   '/api/paper': async () => paperView(),
   '/api/ratings': async () => ({ setups: [...ALL_SETUPS, ...EXPIRY_SETUPS, ...PAIR_SETUPS, BOUNCE_SETUP].map(({ rule, score, ...s }) => ({ ...s, rating: ratings.setups[s.id] ?? null })), hero: ratings.setups['hero:cheap'], ideas: CONTEXT_IDEAS, check: checker.view(), record: paper.record() }),
 };

@@ -1,5 +1,6 @@
 // Downloads the public data the backtests use. Usage:
-//   node research/download.mjs <folder> nse|candles
+//   node research/download.mjs <folder> nse|candles|busy
+// `busy` gets twelve months of the NIFTY 200 shares outside the NIFTY 50.
 // Files already present are skipped, so an interrupted run can be repeated.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -38,14 +39,16 @@ if (what === 'nse') {
   await Promise.all([0, 1, 2].map(async (w) => { for (let i = w; i < jobs.length; i += 3) { await save(...jobs[i]); await sleep(250); } }));
 } else {
   const keys = parseConstituents(fs.readFileSync(new URL('../data/nifty50.csv', import.meta.url), 'utf8'));
+  const all = (n) => fs.readFileSync(new URL(`../data/nifty${n}.csv`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => { const c = l.trim().split(','); return [c[2], c[4]]; }), top = new Set(all(50).map((x) => x[0]));
   const isin = new Map(fs.readFileSync(new URL('../data/nifty50.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => { const c = l.trim().split(','); return [c[2], c[4]]; }));
-  const list = [['NIFTY', 'NSE_INDEX|Nifty 50'], ...keys.map((k) => { const s = k.symbol.replace('.NS', ''); return [s, `NSE_EQ|${isin.get(s)}`]; })];
-  list.push(['BANKNIFTY', 'NSE_INDEX|Nifty Bank'], ...Object.entries(EXPIRY_ONLY).map(([s, x]) => [s, x.key, 'x5']));
+  const list = what === 'busy' ? all(200).filter(([s]) => !top.has(s)).map(([s, i]) => [s, `NSE_EQ|${i}`, 'm5b']) : [['NIFTY', 'NSE_INDEX|Nifty 50'], ...keys.map((k) => { const s = k.symbol.replace('.NS', ''); return [s, `NSE_EQ|${isin.get(s)}`]; })];
+  if (what !== 'busy') list.push(['BANKNIFTY', 'NSE_INDEX|Nifty Bank'], ...Object.entries(EXPIRY_ONLY).map(([s, x]) => [s, x.key, 'x5']));
   // Newest first, so a partial download still covers every share.
-  for (let y = 2026, m = 12; y > 2023; m === 1 ? (y--, m = 12) : m--) {
+  for (let y = 2026, m = 12; y > (what === 'busy' ? 2025 : 2023); m === 1 ? (y--, m = 12) : m--) {
     const mm = String(m).padStart(2, '0');
     const end = y === 2026 && m === 12 ? '23' : new Date(Date.UTC(y, m, 0)).getUTCDate();
     for (const [name, key, folder = 'm5'] of list) {
+      fs.mkdirSync(`${dir}/${folder}`, { recursive: true });
       await save(`https://api.upstox.com/v3/historical-candle/${encodeURIComponent(key)}/minutes/5/${y}-${mm}-${end}/${y}-${mm}-01`, `${dir}/${folder}/${name}_${y}${mm}.json`);
       await sleep(850);
     }

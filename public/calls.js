@@ -2,13 +2,17 @@
 import { $, el, get, post, num, signed, pct, tone, isoDay, code, store, pairs, fill } from '/dom.js';
 import { tile } from '/home.js';
 import { meter } from '/pictures.js';
+import { startSmc } from '/smc.js';
 
 const rs = (v, d = 2) => (v == null ? '–' : `₹${num(v, d)}`);
 const money = (v) => (v == null ? '–' : `${v < 0 ? '−' : v > 0 ? '+' : ''}₹${num(Math.abs(v), 0)}`);
 const share = (v, d = 0) => (v == null ? '–' : `${num(v * 100, d)}%`);
 const time = (ms) => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
 const GRADES = { A: 'made money in both halves of the test, and unlikely to be luck', B: 'made money in both halves, but it could be luck', C: 'mixed or close to zero', D: 'lost money after costs', '-': 'too few trades to say' };
-const chip = (g) => el('span', { class: `chip g${g === '-' ? 'x' : g}`, title: `Backtest: ${GRADES[g]}` }, g === '-' ? 'Not rated' : `Rated ${g}`);
+// Swing and long-term rules are compared with the average share.
+const AGAINST = { A: 'beat the average share in both halves of the test, and unlikely to be luck', B: 'beat the average share in both halves, but it could be luck', D: 'did worse than the average share' };
+const meaning = (g, kind) => (['swing', 'long'].includes(kind) && AGAINST[g]) || GRADES[g];
+const chip = (g, kind) => el('span', { class: `chip g${g === '-' ? 'x' : g}`, title: `Backtest: ${meaning(g, kind)}` }, g === '-' ? 'Not rated' : `Rated ${g}`);
 const CHART = (symbol) => document.dispatchEvent(new CustomEvent('open-share', { detail: symbol }));
 // Profit or loss at a price, as a part of what was paid: (−6.9%).
 const part = (c, v) => (c.side * (v - c.entry)) / c.entry, inPct = (x) => `(${pct(x * 100, Math.abs(x) < 0.01 ? 2 : 1)})`;
@@ -29,10 +33,10 @@ let message = null, failed = null, loadedAt = 0;
 
 async function act(key, path, data) {
   if (busy.has(key)) return;
-  busy.add(key); message = null; draw();
+  busy.add(key); message = null; draw(); smc.draw();
   try { const r = await post(path, data); if (r.settings) paper = r; }
   catch (e) { message = { key, text: e.message }; }
-  busy.delete(key); draw();
+  busy.delete(key); draw(); smc.draw();
 }
 const said = (key) => message?.key === key && el('p', { class: 'say', role: 'alert' }, message.text);
 const lost = (c) => c.grade === 'D' || c.grade === '-';
@@ -51,14 +55,14 @@ function card(c) {
     : [[c.status === 'new' && !c.opened ? 'Buy at about' : 'Entry', rs(c.entry)], ['Stop loss', at(c, c.stop)], ['Target', at(c, c.target)], over && c.exit ? [c.side < 0 ? 'Bought back at' : 'Sold at', at(c, c.exit)] : [c.priced ? `Price now, ${time(c.priced)}` : c.kind === 'swing' ? 'Last close' : 'Last price', rs(c.last)]];
   const done = paper?.closed.filter((p) => p.callId === c.id) ?? [], made = done.reduce((t, p) => t + p.pnl, 0);
   const mine = o && paper && !held && (done.length ? [el('b', {}, 'Your paper account traded this: '), el('b', { class: tone(made) }, money(made))] : paper.reasons?.[c.id] ? [`Not in your paper account. ${paper.reasons[c.id]}`] : over && c.kind === 'hero' ? ['Signal only. Your paper account has no trade on it.'] : null);
-  const when = `Signal ${isoDay(c.date)}, ${c.kind === 'swing' ? '15:30' : c.time}`, key = `open ${c.id}`, wide = expanded.has(key), flip = () => { wide ? expanded.delete(key) : expanded.add(key); drawCalls(); };
+  const when = `Signal ${isoDay(c.date)}, ${c.kind === 'swing' ? '15:30' : c.time}`, key = `open ${c.id}`, wide = expanded.has(key), flip = () => { wide ? expanded.delete(key) : expanded.add(key); drawCalls(); smc.draw(); };
   const state = c.touched ? `Reached its ${c.touched} today` : c.opened ? 'Open since 09:15 today' : c.status === 'new' && c.buyOn ? `New: buy on ${isoDay(c.buyOn)}, 09:15` : STATUS[c.status];
   const extra = [`${two ? `Both sides are bought and sold together at 2.5 times their cost, or at 15:15. The result shown is for this ${o.type === 'CE' ? 'call' : 'put'} alone, ${c.stop ? `sold at ${rs(c.target)}, at its stop of ${rs(c.stop)}` : `sold at ${rs(c.target)}`} or at 15:15.` : ''}${both && !c.other && !over ? (c.noOther ? ' There is no opposite option in the same price range, so both sides cannot be bought.' : ' Waiting for a price for the opposite option.') : ''}`.trim(),
     c.quick && `Found on live prices at ${new Date(c.at).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })}, for ${rs(c.entry)}.${c.minute ? ` The one-minute check found it at ${c.minute.time}, for ${rs(c.minute.price)}${c.minute.strike === o.strike ? '' : ` on the ${num(c.minute.strike, 0)}`}.` : ''}`,
     c.writers && `Open ${o.type === 'CE' ? 'calls' : 'puts'} near the price ${c.writers.change < 0 ? 'fell' : 'rose'} ${num(Math.abs(c.writers.change) * 100, 1)}% in ${c.writers.minutes} minutes before the signal${c.writers.change <= -0.02 ? ': writers were leaving' : ''}. Not backtested.`].filter(Boolean);
   return el('li', { class: `call${over ? ' over' : ''}${wide ? ' wide' : ''}` },
     el('div', { class: 'top' }, el('div', {}, el('button', { class: 'name', type: 'button', 'data-key': `n${c.id}`, 'aria-expanded': String(wide), onclick: flip }, c.name),
-      el('p', {}, el('b', { class: c.side > 0 ? 'up' : 'down' }, c.sideName), o ? ` ${optionName(o)}` : '')), chip(c.grade)),
+      el('p', {}, el('b', { class: c.side > 0 ? 'up' : 'down' }, c.sideName), o ? ` ${optionName(o)}` : '')), chip(c.grade, c.kind)),
     !over && !two && c.target > 0 && c.last > 0 && c.stop != null && (() => { const now = c.kind === 'hero' ? o.bid ?? o.last : c.last, place = (v) => (v - c.stop) / (c.target - c.stop); return el('div', {}, meter(place(c.entry), place(now)), el('div', { class: 'ends' }, el('span', {}, c.stop ? 'Stop' : 'Zero'), el('span', {}, 'Target'))); })(),
     pairs(rows),
     el('p', { class: 'rule-name' }, c.setup),
@@ -93,7 +97,7 @@ function about(c, { two, over, pay, opt, extra, rate }) {
     el('div', {}, el('h4', {}, 'Why this call'), el('p', {}, `${c.how}${c.side < 0 && !hero ? ' Here it is used the other way round, for a fall.' : ''}`), seen.length > 0 && el('p', { class: 'note' }, `What the rule saw on ${signal}:`), seen.length > 0 && pairs(seen), extra.map((t) => el('p', { class: 'note' }, t))),
     el('div', {}, el('h4', {}, over ? 'How it was traded' : 'How to trade it'), el('ol', { class: 'steps' }, steps.map(([b, t]) => el('li', {}, el('b', {}, b), t && el('span', {}, t))))),
     el('div', {}, el('h4', {}, 'Profit and loss'), gone ? el('p', {}, gone) : known ? el('div', { class: 'stakes' }, box('If it reaches the target', up, 'up'), box(c.stop && !two ? 'If it hits the stop' : 'If it goes to zero', loss, 'down')) : el('p', {}, !over ? 'Waiting for the option price.' : `The option prices at that time were not kept. The index moved ${num(Math.abs((c.exit ?? c.last) - c.entry))} points ${c.side * ((c.exit ?? c.last) - c.entry) >= 0 ? 'in its favour' : 'against it'}.`), known && !gone && el('p', { class: 'note' }, `${opt ? 'Worked out from the option price now, so it changes with it. ' : ''}Per ${o ? 'unit' : 'share'}${what ? `, and for ${what}` : ''}. Before brokerage and taxes.`),
-      el('h4', {}, 'How this rule did in testing'), rate?.trades ? [el('p', {}, `${num(rate.trades, 0)} trades from ${isoDay(rate.from, true)} to ${isoDay(rate.to, true)}: ${share(rate.win)} made money, and the average was ${pct(rate.avg * 100, hero ? 0 : 2)} a trade after costs.`), el('p', { class: 'note' }, `Rated ${c.grade}: ${GRADES[c.grade]}.`)] : el('p', {}, 'There were too few trades to rate it.'),
+      el('h4', {}, 'How this rule did in testing'), rate?.trades ? [el('p', {}, `${num(rate.trades, 0)} trades from ${isoDay(rate.from, true)} to ${isoDay(rate.to, true)}: ${share(rate.win)} made money, and the average was ${pct(rate.avg * 100, hero ? 0 : 2)} a trade after costs.`), el('p', { class: 'note' }, `Rated ${c.grade}: ${meaning(c.grade, c.kind)}.`)] : el('p', {}, 'There were too few trades to rate it.'),
       c.symbol.endsWith('.NS') && el('button', { type: 'button', class: 'link', 'data-key': `g${c.id}`, onclick: () => CHART(c.symbol) }, 'See the chart and analysis')));
 }
 
@@ -238,7 +242,7 @@ function drawRatings() {
   $('rating-head').replaceChildren(el('tr', {}, ['Setup', 'Rating', 'Trades', 'Won', 'Average after costs', 'Against market', 'Last 3 months', 'Paper trades'].map((t) => el('th', { scope: 'col' }, t))));
   fill($('rating-rows'), list.map((s) => {
     const r = s.rating, c = ratings.check.setups?.[s.id], p = ratings.record[s.id];
-    return el('tr', {}, el('td', {}, el('b', {}, s.name), el('span', { class: 'note' }, ` ${KINDS[s.kind]}, ${s.sideName.toLowerCase()} · ${s.concept}`)), el('td', {}, chip(r?.grade ?? '-')), el('td', {}, num(r?.trades, 0)), el('td', {}, share(r?.win)), el('td', { class: tone(r?.avg) }, r ? pct(r.avg * 100) : '–'),
+    return el('tr', {}, el('td', {}, el('b', {}, s.name), el('span', { class: 'note' }, ` ${KINDS[s.kind]}, ${s.sideName.toLowerCase()} · ${s.concept}`)), el('td', {}, chip(r?.grade ?? '-', s.kind)), el('td', {}, num(r?.trades, 0)), el('td', {}, share(r?.win)), el('td', { class: tone(r?.avg) }, r ? pct(r.avg * 100) : '–'),
       el('td', { class: ['swing', 'long'].includes(s.kind) ? tone(r?.edge) : '' }, ['swing', 'long'].includes(s.kind) && r ? pct(r.edge * 100) : '–'), el('td', { class: c?.trades ? tone(c.avg) : '' }, c?.trades ? `${pct(c.avg * 100)} (${num(c.trades, 0)})` : '–'), el('td', { class: p ? tone(p.pnl) : '' }, p ? `${money(p.pnl)} (${p.trades})` : '–'));
   }));
   const k = ratings.check, dated = [...ratings.setups].map((s) => s.rating).filter(Boolean);
@@ -246,7 +250,7 @@ function drawRatings() {
   $('ratings-when').textContent = `The backtest agent replays the exact rules behind the calls on past prices, ${isoDay(dated.map((r) => r.from).sort()[0], true)} to ${isoDay(dated.map((r) => r.to).sort().at(-1), true)}, and takes off costs.`;
   fill($('rating-key'), [
     el('p', {}, k.running ? `Checking the latest three months: ${share(k.progress)} of prices loaded.` : k.date ? `Latest three months checked on ${isoDay(k.date)}. It checks again after each market day.` : 'The latest three months have not been checked yet. It runs after each market day.', k.error ? ` The last check failed: ${k.error}` : '', ' ', !k.running && el('button', { type: 'button', class: 'more', 'data-key': 'check', onclick: async () => { try { await post('/api/ratings/check'); } catch (e) { ratings.check.error = e.message; drawRatings(); return; } ratings.check.running = true; ratings.check.progress = 0; drawRatings(); loadRatings(); } }, 'Check now')),
-    el('p', {}, ['A', 'B', 'C', 'D'].map((g) => `${g}: ${GRADES[g]}. `).join('')),
+    el('p', {}, ['A', 'B', 'C', 'D'].map((g) => `${g}: ${GRADES[g]}. `).join(''), 'Swing and long-term setups are compared with the average share instead.'),
     el('p', {}, 'Averages are per trade; long-term rows are per month. Option results use modelled prices, because past option prices by the minute are not public. Many setups were tested, so a B or C can still be chance.'),
   ]);
 }
@@ -286,13 +290,14 @@ function drawTiles() {
   const f = calls.context.flows;
   tile('chain', c ? { big: num(n.last, 0), pill: [`Put/call ${num(c.pcr)}`], sub: `NIFTY between the option writers, to ${isoDay(c.expiry)}`, art: c.putWall && c.callWall ? { put: c.putWall, call: c.callWall, spot: Math.round(n.last / 5) * 5, pain: c.maxPain ?? n.last } : null, rows: [['Max pain, the thin mark', num(c.maxPain, 0)], ...(f ? [[`Foreign investors, ${isoDay(f.date)}`, `${signed(f.fii, 0)} cr`, tone(f.fii)], ['Domestic institutions', `${signed(f.dii, 0)} cr`, tone(f.dii)]] : [])] } : { sub: 'Loading the option chain…' });
 }
+const smc = startSmc({ card, chip, share, state: () => ({ calls, ratings, paper }) });
 function draw() { drawCalls(); drawAgent(); drawTiles(); }
 
 const calm = async (job) => { try { await job(); } catch { /* the next try is scheduled */ } };
 async function loadCalls() {
   try { const [c, p] = await Promise.all([get('/api/calls'), get('/api/paper')]); calls = c; paper = p; failed = null; loadedAt = Date.now(); drawSignals(); }
   catch (e) { failed = e.message; }
-  draw();
+  draw(); smc.draw();
   const wait = failed ? 10_000 : !calls?.updated || !calls.calls.long ? 3000 : calls.calls.hero.ready?.length || (paper?.kite?.live && calls.calls.hero.calls.some((c) => c.status === 'open')) ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;
   setTimeout(loadCalls, wait);
 }
@@ -307,8 +312,8 @@ async function loadCalls() {
 let ratingTimer;
 async function loadRatings() {
   clearTimeout(ratingTimer);
-  await calm(async () => { ratings = await get('/api/ratings'); drawRatings(); });
-  ratingTimer = setTimeout(loadRatings, ratings?.check.running ? 3000 : 300_000);
+  await calm(async () => { ratings = await get('/api/ratings'); drawRatings(); smc.draw(); });
+  ratingTimer = setTimeout(loadRatings, !ratings ? 10_000 : ratings.check.running ? 3000 : 300_000);
 }
 document.addEventListener('view', (e) => { if (calls && ['hero', 'options', 'intraday', 'swing', 'long'].includes(e.detail)) drawCalls(); });
 $('show-lost').addEventListener('change', (e) => { showLost = e.target.checked; store.set('showLost', showLost); drawCalls(); });

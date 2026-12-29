@@ -6,13 +6,13 @@ import { PICTURES, s } from '/pictures.js';
 export const TILES = {
   hero: ['Expiry day: hero or zero', 'calls', 'hero'], paper: ['Paper account', 'agent'], market: ['Market today', 'market'], chain: ['Option chain and big money', 'signals'], ratings: ['Backtest ratings', 'ratings'],
   options: ['Index options', 'calls', 'options'], intraday: ['Intraday shares', 'calls', 'intraday'], swing: ['Swing trades', 'calls', 'swing'], long: ['Long term', 'calls', 'long'],
-  scan: ['NIFTY 50 scanner', 'scan'], share: ['Share analysis', 'share'], news: ['Market news', 'news-view'],
+  smc: ['Smart Money Concepts', 'smc'], scan: ['NIFTY 50 scanner', 'scan'], share: ['Share analysis', 'share'], news: ['Market news', 'news-view'],
 };
 // The menu: [heading, [card, short name]...]. Phones show the ones marked true.
-const MENU = [['', ['', 'Home', true]], ['Trade', ['hero', 'Expiry day', true], ['options', 'Options', true], ['intraday', 'Intraday'], ['swing', 'Swing'], ['long', 'Long term']], ['Market', ['market', 'Heatmap', true], ['chain', 'Option chain'], ['scan', 'Scanner'], ['share', 'Share analysis'], ['news', 'News']], ['Practice', ['paper', 'Paper', true], ['ratings', 'Ratings']]];
+const MENU = [['', ['', 'Home', true]], ['Trade', ['hero', 'Expiry day', true], ['options', 'Options', true], ['intraday', 'Intraday'], ['swing', 'Swing'], ['smc', 'SMC'], ['long', 'Long term']], ['Market', ['market', 'Heatmap', true], ['chain', 'Option chain'], ['scan', 'Scanner'], ['share', 'Share analysis'], ['news', 'News']], ['Practice', ['paper', 'Paper', true], ['ratings', 'Ratings']]];
 const ICONS = {
   '': 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', hero: 'M13 3L5 14h6l-1 7 8-11h-6z', options: 'M4 7h10M4 17h6M18 7h2M14 17h6M14 5v4M10 15v4', intraday: 'M12 4a8 8 0 100 16 8 8 0 000-16zM12 8v4l3 2', swing: 'M3 15c3-9 6-9 9 0s6 3 9-6', long: 'M4 20V13M10 20V9M16 20V5M21 20H3',
-  market: 'M4 4h9v9H4zM16 4h4v5h-4zM16 12h4v8h-4zM4 16h9v4H4z', chain: 'M4 6h16M4 12h16M4 18h16M12 4v16', scan: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', share: 'M7 4v3M7 15v4M5 7h4v8H5zM17 5v4M17 16v3M15 9h4v7h-4z', news: 'M4 5h13v14H6a2 2 0 01-2-2zM17 9h3v8a2 2 0 01-2 2M7 9h7M7 13h7',
+  smc: 'M3 17l5-5 3 3 4-8M15 7h5v5M3 21h18', market: 'M4 4h9v9H4zM16 4h4v5h-4zM16 12h4v8h-4zM4 16h9v4H4z', chain: 'M4 6h16M4 12h16M4 18h16M12 4v16', scan: 'M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l5 5', share: 'M7 4v3M7 15v4M5 7h4v8H5zM17 5v4M17 16v3M15 9h4v7h-4z', news: 'M4 5h13v14H6a2 2 0 01-2-2zM17 9h3v8a2 2 0 01-2 2M7 9h7M7 13h7',
   paper: 'M4 7h14a2 2 0 012 2v9a2 2 0 01-2 2H6a2 2 0 01-2-2zM4 7l11-3v3M15 13.5h2', ratings: 'M12 4l2.4 5 5.6.8-4 4 1 5.6-5-2.7-5 2.7 1-5.6-4-4 5.600-.8z',
   pause: 'M9 6v12M15 6v12', play: 'M8 5l11 7-11 7z', dark: 'M19 14A8 8 0 0110 5a8 8 0 109 9z', light: 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600L7 7M17 17l1.400 1.400M5.600 18.400L7 17M17 7l1.400-1.400', less: 'M5 9l7 7 7-7M5 4h14', more: 'M5 15l7-7 7 7M5 20h14',
 };

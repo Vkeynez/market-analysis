@@ -7,17 +7,18 @@ import { testDay, testOptions, testSwing, testLong, testExpiry, toDays } from '.
 const [dir, ...only] = process.argv.slice(2);
 const parts = only.length ? only : ['day', 'options', 'swing', 'long', 'hero', 'expiry'];
 const out = new URL('../data/ratings.json', import.meta.url);
-const intraday = () => {
+const intraday = (folder = 'm5') => {
   const by = new Map();
-  for (const f of fs.readdirSync(`${dir}/m5`).sort()) {
+  for (const f of fs.existsSync(`${dir}/${folder}`) ? fs.readdirSync(`${dir}/${folder}`).sort() : []) {
     const s = f.replace(/_\d+\.json$/, '');
-    by.set(s, [...(by.get(s) ?? []), ...JSON.parse(fs.readFileSync(`${dir}/m5/${f}`)).data.candles]);
+    by.set(s, [...(by.get(s) ?? []), ...JSON.parse(fs.readFileSync(`${dir}/${folder}/${f}`)).data.candles]);
   }
   return new Map([...by].map(([s, c]) => [s, toDays(c)]));
 };
 const daily = () => JSON.parse(zlib.gunzipSync(fs.readFileSync(`${dir}/panel.json.gz`)));
 const run = {
-  day: () => { const m = intraday(), nifty = m.get('NIFTY'); m.delete('NIFTY'); m.delete('BANKNIFTY'); return testDay(m, nifty); },
+  // m5b/ holds the other shares of the NIFTY 200, for the rules on busy shares.
+  day: () => { const m = intraday(), nifty = m.get('NIFTY'); m.delete('NIFTY'); m.delete('BANKNIFTY'); return testDay(m, nifty, intraday('m5b')); },
   options: () => {
     const m = intraday(), r = JSON.parse(fs.readFileSync(`${dir}/INDIAVIX.json`)).chart.result[0];
     const vix = new Map(r.timestamp.map((t, i) => [new Date((t + 19800) * 1000).toISOString().slice(0, 10), r.indicators.quote[0].close[i]]));
