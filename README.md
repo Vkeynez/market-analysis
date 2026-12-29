@@ -102,7 +102,7 @@ tested against a real Kite account yet.
 
 Yahoo Finance's unofficial endpoints, suitable for personal use. **NSE and BSE prices
 are marked as 15 minutes delayed** (often they are only seconds behind), and the endpoints can change or refuse requests without
-notice. The page refreshes every 10 seconds in market hours and every minute otherwise.
+notice. The page refreshes every 3 seconds in market hours and every minute otherwise.
 
 Day calls use Upstox's public five-minute candles; option chains and flows come from NSE
 (`lib/feeds.js`).
