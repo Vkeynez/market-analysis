@@ -72,7 +72,7 @@ No setup is rated A. Every intraday share setup with enough trades is rated D, e
   dearer than modelled on the one day checked, so trust the D grades more than the size of a loss.
 - About 220 setups were tested, so some B and C ratings will be chance.
 - The SMC rules are in `lib/smc.js`. A rule only uses bars that have closed, and a test checks that. On past prices the
-  intraday ones lost money after costs, apart from "power of three" on busy shares, which came out near zero.
+  intraday ones lost money after costs, apart from selling on "power of three" in busy shares, which came out near zero.
 - Busy shares are up to 30 from the NIFTY 200, outside the NIFTY 50, with 1.5 times their usual volume for the time of day and a usual
   daily move above 2%. They are picked every five minutes from 09:40 to 14:05,
   and once more if the app is opened later.
