@@ -162,7 +162,7 @@ function drawAgent() {
   const total = paper.equity - paper.start;
   const who = paper.mode === 'claude' ? 'Claude decides which calls to take and gives its reason.' : 'It takes every call that meets your settings. Add an Anthropic API key on the server to have Claude choose.';
   fill(PARTS[0], [
-    el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who}`),
+    el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who} ${paper.saved === 'database' ? 'Trades are saved in your cloud database.' : 'Trades are saved in a file on this computer.'}`),
     pairs([['Account value', rs(paper.equity, 0)], ['Since ' + isoDay(paper.since), el('span', { class: tone(total) }, `${money(total)} (${pct((total / paper.start) * 100)})`)], ['Today', el('span', { class: tone(paper.today) }, money(paper.today))], ['Finished trades', paper.closedCount ? `${paper.closedCount}, ${paper.wins} made money` : 'None yet']], 'kv two')]);
   // Refilling would close a menu the user has open.
   if (document.activeElement?.tagName !== 'SELECT' || !PARTS[1].contains(document.activeElement)) fill(PARTS[1], [

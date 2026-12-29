@@ -27,3 +27,10 @@ test('a save that fails is reported, and the next one works', async (t) => {
   await store.set('other', loop); assert.ok(store.error);
   await store.set('other', 1); await store.set('paper', { n: 2 }); assert.equal(store.error, null); assert.equal((await read(file)).n, 2);
 });
+test('a new database takes over the account in the file, and an old one keeps its own', async (t) => {
+  const file = await temp(t); await (await openStore('', file)).set('paper', { n: 7 });
+  let row = null; const db = { query: async (q, v) => (q.startsWith('select') ? { rows: row ? [{ value: row }] : [] } : (v && (row = JSON.parse(v[0])), { rows: [] })) };
+  const first = await openStore('postgres://x', file, db); assert.equal(first.get('paper').n, 7);
+  await first.set('paper', { n: 8 }); assert.equal(row.paper.n, 8); assert.equal((await read(file)).n, 7);
+  assert.equal((await openStore('postgres://x', file, db)).get('paper').n, 8);
+});

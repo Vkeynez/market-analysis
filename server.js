@@ -1,3 +1,4 @@
+import './lib/env.js';
 import { explain } from './lib/net.js'; // first: it sets up the network
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -90,7 +91,7 @@ const hub = new QuoteHub({
 // ---- trading calls, paper account and the two agents ----
 const store = await openStore();
 const ratings = JSON.parse(await readFile(join(ROOT, 'data/ratings.json'), 'utf8'));
-engine = new Engine({ quotes: provider.quotes, fiveMinutes: provider.fiveMinutes, shares: constituents, universe: await provider.indexList(200), ratings, store, recorder: process.env.DATABASE_URL ? null : recorder(join(ROOT, 'data/options')) });
+engine = new Engine({ quotes: provider.quotes, fiveMinutes: provider.fiveMinutes, shares: constituents, universe: await provider.indexList(200), ratings, store, recorder: process.env.RENDER ? null : recorder(join(ROOT, 'data/options')) });
 paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)], 8000)).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }])) });
 const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });

@@ -70,8 +70,8 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
   day. Signals come between 14:00 and 14:55, except bounces (below), and trades are sold by 15:15 (`lib/expiry.js`).
 - "Return to the option's major low" watches the options' own one-minute charts from 12:30 and buys one
   option, with a stop 10% under the low it held. With Kite it watches live prices, else it checks once a minute. It lost money in testing, on estimated prices.
-- After the close on expiry days the app saves the real one-minute option prices in `data/options/` (not when
-  `DATABASE_URL` is set). It must be running between 15:35 and midnight; the page can be closed. `node research/recorded.mjs` tests the
+- After the close on expiry days the app saves the real one-minute option prices in `data/options/` (not on
+  Render). It must be running between 15:35 and midnight; the page can be closed. `node research/recorded.mjs` tests the
   rule on them.
 - Hero/zero paper trades, except bounces, also buy the opposite option unless you untick that in the agent's settings.
   Both are sold when together they are worth 2.5 times their cost, or at 15:15. This lost money in testing too.
@@ -82,9 +82,12 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
 
 `node research/replay.mjs <data folder>` runs past days through the live engine and agent.
 
+Settings can go in a file named `.env` next to `server.js`, one `NAME=value` on each line. Git ignores it. Two
+running copies of the app must not share one database: each would overwrite the other's account.
+
 | Setting | Effect |
 |---|---|
-| `DATABASE_URL` | Keeps the paper account in Postgres (Neon). Otherwise `data/state.json` |
+| `DATABASE_URL` | Keeps the paper account in Postgres (Neon). Otherwise `data/state.json`. A new database starts with a copy of that file |
 | `ANTHROPIC_API_KEY` | Claude picks which calls to take and gives reasons (paid, at most 40 requests a day) |
 | `KITE_CLI` | Path to Zerodha's `kite` program, for live prices. Run `kite auth login` first, each morning |
 
