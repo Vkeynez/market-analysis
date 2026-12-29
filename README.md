@@ -35,7 +35,7 @@ motion, and switch between light and dark. Your choices are remembered in that b
 - **Market light and sources:** the top bar says if the Indian market is live or closed. The letters
   beside it (Kite, Yahoo, Upstox, NSE) show which sources are answering; tap them for details.
 - **Paper-trading agent:** trades ₹5,00,000 of practice money on calls that meet your
-  settings. It cannot place real orders.
+  settings, and shows the money used for each one. It cannot place real orders.
 - **Backtest agent and ratings:** every setup rated A to D after costs, and re-tested on the
   latest three months after each market day.
 - **Option chain and big money:** open interest levels, put/call ratio, max pain, FII/DII

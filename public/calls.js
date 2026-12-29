@@ -43,7 +43,7 @@ const lost = (c) => c.grade === 'D' || c.grade === '-';
 const optionName = (o) => `${num(o.strike, 0)} ${o.type === 'CE' ? 'call' : 'put'}, ${isoDay(o.expiry)}`;
 
 function card(c) {
-  const o = c.option, held = paper?.positions.some((p) => p.callId === c.id), over = !['open', 'new'].includes(c.status);
+  const o = c.option, mineNow = paper?.positions.filter((p) => p.callId === c.id) ?? [], held = mineNow.length > 0, over = !['open', 'new'].includes(c.status);
   const spent = c.kind === 'options' && o && !over && (o.target <= (o.ask ?? o.last) || o.stop >= (o.ask ?? o.last)) && o.target != null;
   const canTrade = !over && !c.touched && !spent && !failed && calls.session.state === 'open' && calls.current?.live;
   const both = c.kind === 'hero' && !c.alone && paper?.settings.both, two = both && c.other;
@@ -54,7 +54,7 @@ function card(c) {
     : c.kind === 'options' ? [['Index entry', num(c.entry)], ['Index stop', [`${num(c.stop)} `, el('b', { class: 'dim' }, `(${pct((c.stop / c.entry - 1) * 100)})`)]], ['Index target', [`${num(c.target)} `, el('b', { class: 'dim' }, `(${pct((c.target / c.entry - 1) * 100)})`)]], c.exit ? ['Index at the end', num(c.exit)] : ['Index now', num(c.last)]]
     : [[c.status === 'new' && !c.opened ? 'Buy at about' : 'Entry', rs(c.entry)], ['Stop loss', at(c, c.stop)], ['Target', at(c, c.target)], over && c.exit ? [c.side < 0 ? 'Bought back at' : 'Sold at', at(c, c.exit)] : [c.priced ? `Price now, ${time(c.priced)}` : c.kind === 'swing' ? 'Last close' : 'Last price', rs(c.last)]];
   const done = paper?.closed.filter((p) => p.callId === c.id) ?? [], made = done.reduce((t, p) => t + p.pnl, 0);
-  const mine = o && paper && !held && (done.length ? [el('b', {}, 'Your paper account traded this: '), el('b', { class: tone(made) }, money(made))] : paper.reasons?.[c.id] ? [`Not in your paper account. ${paper.reasons[c.id]}`] : over && c.kind === 'hero' ? ['Signal only. Your paper account has no trade on it.'] : null);
+  const mine = o && paper && !held && (done.length ? [el('b', {}, `Your paper account traded this with ${rs(usedIn(done), 0)}: `), el('b', { class: tone(made) }, money(made))] : paper.reasons?.[c.id] ? [`Not in your paper account. ${paper.reasons[c.id]}`] : over && c.kind === 'hero' ? ['Signal only. Your paper account has no trade on it.'] : null);
   const when = `Signal ${isoDay(c.date)}, ${c.kind === 'swing' ? '15:30' : c.time}`, key = `open ${c.id}`, wide = expanded.has(key), flip = () => { wide ? expanded.delete(key) : expanded.add(key); drawCalls(); smc.draw(); };
   const state = c.touched ? `Reached its ${c.touched} today` : c.opened ? 'Open since 09:15 today' : c.status === 'new' && c.buyOn ? `New: buy on ${isoDay(c.buyOn)}, 09:15` : STATUS[c.status];
   const extra = [`${two ? `Both sides are bought and sold together at 2.5 times their cost, or at 15:15. The result shown is for this ${o.type === 'CE' ? 'call' : 'put'} alone, ${c.stop ? `sold at ${rs(c.target)}, at its stop of ${rs(c.stop)}` : `sold at ${rs(c.target)}`} or at 15:15.` : ''}${both && !c.other && !over ? (c.noOther ? ' There is no opposite option in the same price range, so both sides cannot be bought.' : ' Waiting for a price for the opposite option.') : ''}`.trim(),
@@ -69,7 +69,7 @@ function card(c) {
     wide && about(c, { two, over, pay, opt, extra, rate: ratings?.setups.find((x) => x.id === c.setupId)?.rating }),
     el('span', { class: 'hint', 'aria-hidden': 'true', onclick: flip }, wide ? 'Close' : 'Why and how'),
     el('div', { class: 'foot' }, el('span', {}, `${when} · `, el('b', { class: over ? tone(c.r) : '' }, state), c.r != null && (c.status !== 'new' || c.opened) ? el('span', { class: tone(c.r) }, ` ${signed(c.r, 1)} × risk`) : ''),
-      held ? el('b', {}, 'In paper account') : canTrade && (!both || two) ? el('button', { type: 'button', class: 'act', 'data-key': `t${c.id}`, disabled: busy.has(c.id), onclick: () => act(c.id, '/api/paper/trade', { call: c.id }) }, two ? 'Paper trade both' : 'Paper trade') : ''),
+      held ? el('b', {}, `Paper trade: ${rs(usedIn(mineNow), 0)} used`) : canTrade && (!both || two) ? el('button', { type: 'button', class: 'act', 'data-key': `t${c.id}`, disabled: busy.has(c.id), onclick: () => act(c.id, '/api/paper/trade', { call: c.id }) }, two ? 'Paper trade both' : 'Paper trade') : ''),
     mine && el('p', { class: 'note' }, mine),
     said(c.id));
 }
@@ -148,6 +148,9 @@ function drawCalls() {
 }
 const hhmm = (cur) => { const m = 555 + cur.bars * 5; const now = new Date(calls.now + 19800e3); const n = Math.min(m, now.getUTCHours() * 60 + now.getUTCMinutes()); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
 
+// What a paper trade cost to open, before charges.
+const used = (p) => p.entry * p.qty, usedIn = (list) => list.reduce((t, p) => t + used(p), 0);
+const result = (p) => [money(p.pnl), el('small', {}, pct((p.pnl / used(p)) * 100, 1))];
 const twinOf = (p) => p.pair && paper.positions.find((x) => x.pair === p.pair && x.id !== p.id);
 const secs = (ms) => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false });
 const feedNote = () => { const has = (x) => paper.positions.some((p) => Boolean(p.option) === x); return paper.kite?.live ? 'Prices are live from Kite, about every second.' : [has(false) && 'Shares: from Yahoo, every 3 seconds.', has(true) && 'Options: 1 to 2 minutes old, because free sources publish them once a minute.'].filter(Boolean).join(' '); };
@@ -167,7 +170,7 @@ function drawAgent() {
   const who = paper.mode === 'claude' ? 'Claude decides which calls to take and gives its reason.' : 'It takes every call that meets your settings. Add an Anthropic API key on the server to have Claude choose.';
   fill(PARTS[0], [
     el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who} ${paper.saved === 'database' ? 'Trades are saved in your cloud database.' : 'Trades are saved in a file on this computer.'}`),
-    pairs([['Account value', rs(paper.equity, 0)], ['Since ' + isoDay(paper.since), el('span', { class: tone(total) }, `${money(total)} (${pct((total / paper.start) * 100)})`)], ['Today', el('span', { class: tone(paper.today) }, money(paper.today))], ['Finished trades', paper.closedCount ? `${paper.closedCount}, ${paper.wins} made money` : 'None yet']], 'kv two')]);
+    pairs([['Account value', rs(paper.equity, 0)], ['Since ' + isoDay(paper.since), el('span', { class: tone(total) }, `${money(total)} (${pct((total / paper.start) * 100)})`)], ['Today', el('span', { class: tone(paper.today) }, money(paper.today))], ['Money in open trades', rs(usedIn(paper.positions), 0)], ['Cash left', rs(paper.cash, 0)], ['Finished trades', paper.closedCount ? `${paper.closedCount}, ${paper.wins} made money` : 'None yet']], 'kv two')]);
   // Refilling would close a menu the user has open.
   if (document.activeElement?.tagName !== 'SELECT' || !PARTS[1].contains(document.activeElement)) fill(PARTS[1], [
     el('div', { class: 'set' }, el('fieldset', {}, el('legend', {}, 'Trades'), Object.entries(KINDS).map(([k, t]) => el('label', {}, el('input', { type: 'checkbox', checked: s.kinds.includes(k), 'data-key': `k${k}`, onchange: (e) => set({ kinds: e.target.checked ? [...s.kinds, k] : s.kinds.filter((x) => x !== k) }) }), ` ${t}`))),
@@ -183,14 +186,14 @@ function drawAgent() {
   fill(PARTS[2], [
     el('h3', {}, 'Open trades'), signIn(),
     paper.positions.length > 0 && el('p', { class: 'note' }, live ? [el('b', { class: 'beat' }, el('i', { class: paperFailed ? 'dot-off' : 'dot-on' }), paperFailed ? `Not updating since ${secs(paper.now)}. ` : `Updated ${secs(paper.now)}. `), feedNote()] : 'The market is closed, so prices are not moving.'),
-    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${num(p.qty, 0)} at ${rs(p.entry)}, now ${rs(p.last)}${p.priced ? ` at ${secs(p.priced)}` : ''}. ${p.reason}`), twinOf(p) && el('p', { class: 'note' }, `Both sides together: ${rs(p.last + twinOf(p).last)} now, sold at ${rs(p.pairAt)}.`), said(p.id)), el('b', { class: `${tone(p.pnl)} ${moved(p)}` }, money(p.pnl)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, twinOf(p) ? 'Close both' : 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
+    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', {}, 'Money used: ', el('b', {}, rs(used(p), 0)), `, for ${num(p.qty, 0)} ${p.side < 0 ? 'sold' : 'bought'} at ${rs(p.entry)}${p.fee ? `. Charges ${rs(p.fee, 0)}` : ''}`), el('p', { class: 'note' }, `Now ${rs(p.last)}${p.priced ? ` at ${secs(p.priced)}` : ''}. ${p.reason}`), twinOf(p) && el('p', { class: 'note' }, `Both sides together: ${rs(usedIn([p, twinOf(p)]), 0)} used. They are worth ${rs(p.last + twinOf(p).last)} now, and are sold at ${rs(p.pairAt)}.`), said(p.id)), el('b', { class: `${tone(p.pnl)} ${moved(p)}` }, result(p)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, twinOf(p) ? 'Close both' : 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
   ]);
   drawOptionCalls();
   const ended = expanded.has('done') ? paper.closed : paper.closed.slice(0, 6), day = (ms) => new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
   fill(PARTS[4], [
     el('h3', {}, 'Finished trades'),
     ...(paper.closed.length ? [el('p', { class: 'note' }, 'A trade moves here when it is sold: at its target, its stop, its time limit, or by you. The result is after charges.'),
-      el('ul', { class: 'pos' }, ended.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${p.why}. ${num(p.qty, 0)} ${p.side < 0 ? 'sold' : 'bought'} at ${rs(p.entry)} on ${day(p.time)}, ${time(p.time)}, and ${p.side < 0 ? 'bought back' : 'sold'} at ${rs(p.exit)} on ${day(p.closed)}, ${time(p.closed)}.`)), el('b', { class: tone(p.pnl) }, money(p.pnl)))))]
+      el('ul', { class: 'pos' }, ended.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', {}, 'Money used: ', el('b', {}, rs(used(p), 0)), `. Charges ${rs(p.fee, 0)}`), el('p', { class: 'note' }, `${p.why}. ${num(p.qty, 0)} ${p.side < 0 ? 'sold' : 'bought'} at ${rs(p.entry)} on ${day(p.time)}, ${time(p.time)}, and ${p.side < 0 ? 'bought back' : 'sold'} at ${rs(p.exit)} on ${day(p.closed)}, ${time(p.closed)}.`)), el('b', { class: tone(p.pnl) }, result(p)))))]
       : [el('p', { class: 'empty' }, 'None yet. A trade moves here when it is sold.')]),
     paper.closed.length > 6 && el('button', { type: 'button', class: 'more', 'data-key': 'mdone', onclick: () => { expanded.has('done') ? expanded.delete('done') : expanded.add('done'); drawAgent(); } }, expanded.has('done') ? 'Show less' : 'Show more'),
   ]);
@@ -204,9 +207,10 @@ function drawAgent() {
 
 // What became of one call in the paper account, or null when nothing is known.
 function fate(c) {
-  if (paper?.positions.some((p) => p.callId === c.id)) return [el('b', {}, 'Taken'), ', and still open.'];
+  const open = paper?.positions.filter((p) => p.callId === c.id) ?? [];
+  if (open.length) return [el('b', {}, 'Taken'), ` with ${rs(usedIn(open), 0)}, and still open.`];
   const done = paper?.closed.filter((p) => p.callId === c.id) ?? [], made = done.reduce((t, p) => t + p.pnl, 0);
-  if (done.length) return [el('b', {}, 'Taken'), ' and finished: ', el('b', { class: tone(made) }, money(made)), `. ${done[0].why}.`];
+  if (done.length) return [el('b', {}, 'Taken'), ` with ${rs(usedIn(done), 0)}, and finished: `, el('b', { class: tone(made) }, money(made)), `. ${done[0].why}.`];
   return paper?.reasons?.[c.id] ? [el('b', {}, 'Not taken. '), paper.reasons[c.id]] : null;
 }
 function drawOptionCalls() {
@@ -270,7 +274,7 @@ function drawTiles() {
   const trades = paper && paper.positions.filter((p) => !(p.second && twinOf(p))).length;
   if (paper) tile('paper', { nav: paper.positions.length || '', big: rs(paper.equity, 0), pill: pill(paper.today), sub: paper.settings.on ? `Agent is on, trading ${paper.settings.kinds.map((k) => KINDS[k].toLowerCase()).join(', ')}` : 'Agent is off',
     art: { start: paper.start, points: [...paper.curve.slice(-40, -1).map((x) => x.equity), paper.equity].map((x) => Math.round(x / 50) * 50) },
-    rows: paper.positions.slice(0, 4).map((p) => [p.option ? optionShort(p) : p.name, money(p.pnl), tone(p.pnl)]), more: paper.positions.length ? `${trades} open ${trades === 1 ? 'trade' : 'trades'}, ${paper.closedCount} finished` : `No open trades, ${paper.closedCount} finished` });
+    rows: paper.positions.slice(0, 4).map((p) => [p.option ? optionShort(p) : p.name, money(p.pnl), tone(p.pnl)]), more: paper.positions.length ? `${trades} open ${trades === 1 ? 'trade' : 'trades'} using ${rs(usedIn(paper.positions), 0)}, ${paper.closedCount} finished` : `No open trades, ${paper.closedCount} finished` });
   if (ratings) { const n = (g) => ratings.setups.filter((s) => s.rating?.grade === g).length; tile('ratings', { big: `${n('A') + n('B')} of ${ratings.setups.length}`, sub: 'setups made money in testing', art: { counts: ['A', 'B', 'C', 'D'].map(n) }, more: `D means it lost money. ${n('D')} did.` }); }
   if (!calls) return;
   const { hero, options, intraday, swing, long } = calls.calls, good = (x) => x.filter((c) => !lost(c)), open = (x) => x.filter((c) => ['open', 'new'].includes(c.status));
