@@ -18,7 +18,7 @@ import { EXPIRY_SETUPS, PAIR_SETUPS, BOUNCE_SETUP } from './lib/expiry.js';
 import { CONTEXT_IDEAS } from './lib/playbook.js';
 import { giftNifty } from './lib/feeds.js';
 import { nextTradingDay, toMs, OPEN, CLOSE } from './lib/clock.js';
-import { kiteQuotes, kiteName, kiteOption, kiteOptions, withKite } from './lib/kite.js';
+import { kiteQuotes, kiteName, kiteOption, kiteAll, withKite } from './lib/kite.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
 const PORT = Number(process.env.PORT) || 3000;
@@ -38,7 +38,8 @@ const constituents = await provider.indexList(50);
 // With KITE_CLI set, prices come live from the Zerodha account signed in on this computer.
 // Yahoo then adds only what Kite does not have, such as the 52-week range, so it
 // is asked less often. If Yahoo fails, Kite's prices still come through.
-let engine = null;
+let engine = null, paper = null;
+const kite = { on: Boolean(process.env.KITE_CLI), error: null, time: 0, failed: 0, asked: new Set(), quotes: new Map() };
 const live = { on: Boolean(process.env.KITE_CLI), down: 0, time: 0, error: null }, yahoo = { time: 0, error: null, down: 0, failed: 0 }, base = new Map();
 async function askYahoo(symbols) {
   try {
@@ -47,16 +48,24 @@ async function askYahoo(symbols) {
     Object.assign(yahoo, { time: at, error: null, down: 0, failed: 0 });
   } catch (e) { yahoo.error = explain(e); yahoo.down = Date.now() + Math.min(300_000, 15_000 * 2 ** yahoo.failed++); throw e; }
 }
-async function quotes(symbols) {
+// Yahoo says its NSE prices are 15 minutes late, but they are often only seconds
+// behind. The newest trade among many busy shares shows how late they really are.
+function realDelay(list, open) {
+  const indian = (q) => /\.(NS|BO)$/.test(q.symbol) || kiteName(q.symbol), behind = Date.now() / 1000 - Math.max(0, ...list.filter(indian).map((q) => q.time ?? 0));
+  return open && behind < 90 ? list.map((q) => (indian(q) && q.delayMin ? { ...q, delayMin: 0 } : q)) : list;
+}
+// maxAge: how old an answer from Yahoo may be, in ms, when Kite is not used.
+async function quotes(symbols, maxAge = 2500) {
   const now = Date.now(), useKite = live.on && live.down < now, open = engine?.session().state === 'open';
-  const old = symbols.filter((s) => !(now - base.get(s)?.at < (!useKite ? 5000 : open && kiteName(s) ? 45_000 : 15_000)));
+  const old = symbols.filter((s) => !(now - base.get(s)?.at < (!useKite ? maxAge : open && kiteName(s) ? 45_000 : 15_000)));
   // Without Kite the hub itself waits longer after each failure.
   const asking = !old.length || (useKite && yahoo.down > now) ? null : !useKite ? askYahoo(old) : (yahoo.flight ??= askYahoo(old).finally(() => { yahoo.flight = null; }));
-  if (!useKite) { await asking; return keep(symbols.map((s) => base.get(s)?.q).filter(Boolean)); }
+  if (!useKite) { await asking; return keep(realDelay(symbols.map((s) => base.get(s)?.q).filter(Boolean), open)); }
   let failed = null;
   const known = asking?.catch((e) => { failed = e; });
   try {
-    const got = await kiteQuotes(symbols);
+    // The loop below asks Kite for all of these every second; its answer is used if new.
+    const named = symbols.filter(kiteName), got = Date.now() - kite.time < 4000 && named.every((s) => kite.asked.has(s)) ? new Map(named.filter((s) => kite.quotes.has(s)).map((s) => [s, kite.quotes.get(s)])) : await kiteQuotes(symbols);
     if (!got.size) throw new Error('Kite sent no prices');
     // Yahoo is waited for only when it is needed for a first answer.
     if (symbols.some((s) => !base.has(s))) await known;
@@ -66,14 +75,15 @@ async function quotes(symbols) {
   } catch (e) {
     live.down = Date.now() + 60_000; live.error = e.message; console.error('Kite:', e.message);
     await known; if (failed) throw failed;
-    return keep(symbols.map((s) => base.get(s)?.q).filter(Boolean));
+    return keep(realDelay(symbols.map((s) => base.get(s)?.q).filter(Boolean), open));
   }
 }
-function keep(list) { for (const q of list) engine?.prices.set(q.symbol, q); return list; }
+function keep(list) { for (const q of list) engine?.prices.set(q.symbol, q); paper?.touchShares(engine.prices); return list; }
+const heldShares = () => (paper?.s.positions ?? []).filter((p) => !p.option).map((p) => p.symbol);
 const hub = new QuoteHub({
-  fetchQuotes: quotes,
-  // With Kite, prices come every few seconds; less often while it also follows options.
-  pace: (world) => (live.on && live.down < Date.now() && engine?.session().state === 'open' ? (Date.now() - kite.time < 10_000 ? 5000 : 2500) : world ? 15_000 : null),
+  // Shares held in the paper account are asked for in the same request.
+  fetchQuotes: (symbols) => quotes([...new Set([...symbols, ...heldShares()])]),
+  pace: (world) => (engine?.session().state !== 'open' ? (world ? 15_000 : null) : live.on && live.down < Date.now() ? 1500 : 3000),
   baseSymbols: [...provider.INDICES, ...provider.SECTORS, ...constituents].map((s) => s.symbol),
 });
 
@@ -81,35 +91,43 @@ const hub = new QuoteHub({
 const store = await openStore();
 const ratings = JSON.parse(await readFile(join(ROOT, 'data/ratings.json'), 'utf8'));
 engine = new Engine({ quotes: provider.quotes, fiveMinutes: provider.fiveMinutes, shares: constituents, universe: await provider.indexList(200), ratings, store, recorder: process.env.DATABASE_URL ? null : recorder(join(ROOT, 'data/options')) });
-const paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)])).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }])) });
+paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)], 8000)).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }])) });
 const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
 engine.held = () => paper.s.positions;
 engine.start();
-// Live prices for the options being held, shown or close to a signal, when Kite is
-// signed in here. A new signal or a reached exit is acted on at once.
-const kite = { on: Boolean(process.env.KITE_CLI), error: null, time: 0, failed: 0 };
+// With Kite signed in, one request a second brings the prices of everything on the
+// page and in the account. A new signal or a reached exit is acted on at once.
 if (kite.on) (async function follow() {
-  const began = Date.now(); let wait = 2000;
-  const open = [...paper.s.positions, ...engine.calls.hero.calls.filter((c) => c.status === 'open'), ...engine.watched(), ...engine.calls.options.filter((c) => c.status === 'open')].filter((p) => p.option);
-  if (open.length && engine.session().state === 'open') {
-    try {
-      for (const [k, q] of await kiteOptions(new Map(open.map((p) => [kiteOption(p.symbol, p.option), liveKey(p.symbol, p.option)])))) engine.live.set(k, q);
-      Object.assign(kite, { error: null, time: Date.now(), failed: 0 }); paper.touch();
+  let wait = 0;
+  if (engine.session().state === 'open') {
+    const options = [...paper.s.positions, ...engine.calls.hero.calls.filter((c) => c.status === 'open'), ...engine.watched(), ...engine.calls.options.filter((c) => c.status === 'open')].filter((p) => p.option);
+    const seen = [...hub.clients].flatMap((c) => [...c.symbols]), symbols = [...new Set([...seen, ...heldShares(), ...(Date.now() - engine.seen < 5 * MIN ? engine.wanted() : [])])].filter(kiteName);
+    if (options.length || symbols.length) try {
+      const got = await kiteAll(symbols, new Map(options.map((p) => [kiteOption(p.symbol, p.option), liveKey(p.symbol, p.option)])));
+      if (!got.quotes.size && !got.options.size) throw new Error('Kite sent no prices');
+      for (const [k, q] of got.options) engine.live.set(k, q);
+      const back = Boolean(kite.error);
+      Object.assign(kite, { error: null, time: Date.now(), failed: 0, asked: new Set(symbols), quotes: got.quotes }); Object.assign(live, { error: null, down: 0, time: Date.now() });
+      if (back && hub.clients.size) hub.poll();
+      paper.touch();
+      keep(withKite([...got.quotes.keys()].map((s) => base.get(s)?.q ?? { symbol: s, name: s.replace(/\.(NS|BO)$/, '') }), got.quotes));
       await paper.sellLive();
       if (engine.quick()) agent.run().catch((e) => console.error('Agent:', e.message));
     } catch (e) {
-      if (kite.error !== e.message) console.error('Kite options:', e.message);
-      kite.error = e.message; wait = ++kite.failed > 3 ? 60_000 : 5000;
+      if (kite.error !== e.message) console.error('Kite:', e.message);
+      kite.error = live.error = e.message; kite.failed++;
+      // Signing in again needs no restart: it is tried every 15 seconds.
+      if (kite.failed > 2 || /session|login|sign/i.test(e.message)) { live.down = Date.now() + 20_000; wait = 15_000; } else wait = 2000;
     }
   }
-  setTimeout(follow, Math.max(200, wait - (Date.now() - began)));
+  setTimeout(follow, wait || 200);
 })();
 // Shares with an open call are followed too, so their cards show the price now.
 (async function follow() {
   const list = engine.wanted();
-  if (list.length && engine.session().state === 'open' && Date.now() - engine.seen < 5 * MIN) await quotes(list).catch(() => {});
-  setTimeout(follow, live.on && live.down < Date.now() ? 10_000 : 60_000);
+  if (!(Date.now() - kite.time < 5000) && list.length && engine.session().state === 'open' && Date.now() - engine.seen < 5 * MIN) await quotes(list).catch(() => {});
+  setTimeout(follow, 60_000);
 })();
 (async function work() {
   if (store.broken && await store.connect()) { paper.load(); checker.load(); }
@@ -118,7 +136,7 @@ if (kite.on) (async function follow() {
   if (checker.due()) checker.run();
   setTimeout(work, 10_000);
 })();
-const paperView = () => ({ ...paper.view(), mode: agent.mode, kite: { on: kite.on, error: kite.error, live: Date.now() - kite.time < 15_000 } });
+const paperView = () => ({ ...paper.view(), mode: agent.mode, kite: { on: kite.on, error: kite.error, live: Date.now() - kite.time < 15_000 }, now: Date.now() });
 
 // Shares one upstream request between callers and keeps the answer for ttl.
 const cache = new Map();
@@ -173,7 +191,7 @@ function status() {
     now: Date.now(), india: { state: s.state, holiday: !s.tradingDay && engine.holidays.has(s.date), known: engine.holidays.size > 0, closes: toMs(s.date, CLOSE), opens: toMs(day, OPEN) },
     sources: [
       { id: 'kite', name: 'Kite', on: live.on, time: live.time || null, error: live.on ? live.error : null, gives: 'Share and index prices, and options on expiry days' },
-      { id: 'yahoo', name: 'Yahoo Finance', on: true, time: yahoo.time || null, error: yahoo.error, gives: `${live.on && !live.error ? '' : 'Share and index prices, about 15 minutes late. '}Charts, daily history, company figures and world markets` },
+      { id: 'yahoo', name: 'Yahoo Finance', on: true, time: yahoo.time || null, error: yahoo.error, gives: `${live.on && !live.error ? '' : 'Share and index prices, usually a few seconds late. '}Charts, daily history, company figures and world markets` },
       { id: 'upstox', name: 'Upstox', on: true, time: at('NIFTY'), error: bad('Prices', 'Earlier prices'), gives: 'The 5-minute prices that the trading calls are worked out from' },
       { id: 'nse', name: 'NSE', on: true, time: chain, error: bad('Option chain', 'Market reports'), gives: 'Option chain, institutions, holidays and GIFT Nifty' },
     ],

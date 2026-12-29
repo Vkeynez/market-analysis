@@ -35,7 +35,7 @@ function badges() {
   $('sources').setAttribute('aria-label', `Data sources. ${status.sources.map((x) => `${x.name}: ${words(x).toLowerCase()}`).join(', ')}`);
   if (!$('sources-box').hidden) fill($('sources-box'), [el('h2', {}, 'Where the data comes from'), el('ul', {}, status.sources.map((x) => el('li', {}, el('span', { class: `mark ${x.id} ${stateOf(x)}` }, x.name[0]),
     el('div', {}, el('b', {}, x.name), el('span', { class: `how ${stateOf(x)}` }, words(x), x.time && x.on ? `, ${at(x.time)}` : ''), el('p', {}, `${x.gives}.`),
-      x.error && el('p', { class: 'say' }, x.error), !x.on && el('p', {}, 'Stop the app and start it with ', el('code', {}, 'npm run start:kite'), ', after signing in with ', el('code', {}, 'kite auth login'), '.')))))]);
+      x.error && el('p', { class: 'say' }, x.error), x.id === 'kite' && x.on && x.error && el('p', {}, 'If your sign-in has expired, run ', el('code', {}, 'kite auth login'), ' in a new terminal window. No restart is needed.'), !x.on && el('p', {}, 'Stop the app and start it with ', el('code', {}, 'npm run start:kite'), ', after signing in with ', el('code', {}, 'kite auth login'), '.')))))]);
 }
 function box(open) { $('sources-box').hidden = !open; $('sources').setAttribute('aria-expanded', String(open)); badges(); }
 $('sources').addEventListener('click', () => box($('sources-box').hidden));

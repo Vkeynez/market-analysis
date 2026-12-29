@@ -88,7 +88,7 @@ No setup is rated A. Every intraday share setup is rated D. Limits to know:
 | `ANTHROPIC_API_KEY` | Claude picks which calls to take and gives reasons (paid, at most 40 requests a day) |
 | `KITE_CLI` | Path to Zerodha's `kite` program, for live prices. Run `kite auth login` first, each morning |
 
-With `KITE_CLI` set, share and index prices come from Kite every few seconds, and Yahoo only fills in what Kite
+With `KITE_CLI` set, share and index prices come from Kite about every second, and Yahoo only fills in what Kite
 lacks. The options you hold, the open index-option calls, the open expiry calls and the options close to their low of
 the day ("Get ready") update about every two seconds, and a bounce is bought on the live turn. The card also
 shows what the one-minute check would have paid. If Claude picks the trades, its answer adds some seconds. `KITE_CLI=kite npm run kite` tests the connection.
@@ -101,7 +101,7 @@ tested against a real Kite account yet.
 ## Where prices come from
 
 Yahoo Finance's unofficial endpoints, suitable for personal use. **NSE and BSE prices
-are 15 minutes delayed**, and the endpoints can change or refuse requests without
+are marked as 15 minutes delayed** (often they are only seconds behind), and the endpoints can change or refuse requests without
 notice. The page refreshes every 10 seconds in market hours and every minute otherwise.
 
 Day calls use Upstox's public five-minute candles; option chains and flows come from NSE

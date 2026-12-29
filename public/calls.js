@@ -120,7 +120,7 @@ function group(id, title, sub) {
 // Options close to their low of the day, before any signal.
 function readyList(list) {
   if (!list?.length) return null;
-  const how = paper?.kite?.live ? 'Checked with live prices from Kite about every 2 seconds.' : `Checked once a minute${paper?.kite?.on ? `, because Kite is not giving prices${paper.kite.error ? `: ${paper.kite.error}` : ' yet'}` : '. Start the app with Kite to check every 2 seconds'}.`;
+  const how = paper?.kite?.live ? 'Checked with live prices from Kite about every second.' : `Checked once a minute${paper?.kite?.on ? `, because Kite is not giving prices${paper.kite.error ? `: ${paper.kite.error}` : ' yet'}` : '. Start the app with Kite to check every 2 seconds'}.`;
   return el('div', { class: 'ready' }, el('h4', {}, 'Get ready: near the low of the day'), el('p', { class: 'note' }, `These are not signals yet. ${how}`),
     el('ul', {}, list.map((r) => el('li', {}, el('b', {}, optionShort(r)), el('span', {}, `${rs(r.last)}${r.live ? ' live' : ''}`), el('span', { class: 'note' }, `Low ${rs(r.low)}. ${r.from ? `Signal if it turns up to about ${rs(r.from)}` : 'Not back at the low yet'}`)))));
 }
@@ -145,17 +145,27 @@ function drawCalls() {
 const hhmm = (cur) => { const m = 555 + cur.bars * 5; const now = new Date(calls.now + 19800e3); const n = Math.min(m, now.getUTCHours() * 60 + now.getUTCMinutes()); return `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`; };
 
 const twinOf = (p) => p.pair && paper.positions.find((x) => x.pair === p.pair && x.id !== p.id);
-const feedNote = () => (paper.kite?.live ? 'Option prices are live from Kite, about every 2 seconds.' : `Option prices are 1 to 2 minutes old, because free sources publish them once a minute.${paper.kite?.on ? ` Kite is not giving prices${paper.kite.error ? `: ${paper.kite.error}` : ' yet'}.` : ' Start the app with Kite for faster ones.'}`);
+const secs = (ms) => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false });
+const feedNote = () => { const has = (x) => paper.positions.some((p) => Boolean(p.option) === x); return paper.kite?.live ? 'Prices are live from Kite, about every second.' : [has(false) && 'Shares: from Yahoo, every 3 seconds.', has(true) && 'Options: 1 to 2 minutes old, because free sources publish them once a minute.'].filter(Boolean).join(' '); };
+const signIn = () => paper.kite?.on && paper.kite.error && calls?.session.state === 'open' && el('p', { class: 'warn' }, /session|login|sign/i.test(paper.kite.error) ? ['Your Kite sign-in has expired; it ends every morning. For live prices, run ', el('code', {}, 'kite auth login'), ' in a new terminal window. No restart is needed.'] : `Kite is not giving prices: ${paper.kite.error}`);
+// Each part is filled on its own, so the settings can stay still while prices move.
+const PARTS = ['account', 'settings', 'open', 'log'].map((k) => el('div', { class: `part-${k}` })); $('agent-body').append(...PARTS);
+const shownAt = new Map();
 const KINDS = { intraday: 'Intraday', options: 'Options', hero: 'Hero/zero', swing: 'Swing', long: 'Long term' };
+let paperFailed = false;
+// Flashes a result whose price has just changed.
+function moved(p) { const was = shownAt.get(p.id); if (was?.last === p.last) return Date.now() - was.at < 900 ? was.way : ''; const way = was ? (p.last > was.last ? 'went-up' : 'went-down') : ''; shownAt.set(p.id, { last: p.last, way, at: Date.now() }); return way; }
 function drawAgent() {
   if (!paper) return;
   const s = paper.settings, set = (x) => act('settings', '/api/paper/settings', x);
   const on = $('agent-on'); on.textContent = s.on ? 'Turn off' : 'Turn on'; on.setAttribute('aria-pressed', s.on); on.disabled = busy.has('settings');
   const total = paper.equity - paper.start;
   const who = paper.mode === 'claude' ? 'Claude decides which calls to take and gives its reason.' : 'It takes every call that meets your settings. Add an Anthropic API key on the server to have Claude choose.';
-  fill($('agent-body'), [
+  fill(PARTS[0], [
     el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who}`),
-    pairs([['Account value', rs(paper.equity, 0)], ['Since ' + isoDay(paper.since), el('span', { class: tone(total) }, `${money(total)} (${pct((total / paper.start) * 100)})`)], ['Today', el('span', { class: tone(paper.today) }, money(paper.today))], ['Finished trades', paper.closedCount ? `${paper.closedCount}, ${paper.wins} made money` : 'None yet']], 'kv two'),
+    pairs([['Account value', rs(paper.equity, 0)], ['Since ' + isoDay(paper.since), el('span', { class: tone(total) }, `${money(total)} (${pct((total / paper.start) * 100)})`)], ['Today', el('span', { class: tone(paper.today) }, money(paper.today))], ['Finished trades', paper.closedCount ? `${paper.closedCount}, ${paper.wins} made money` : 'None yet']], 'kv two')]);
+  // Refilling would close a menu the user has open.
+  if (document.activeElement?.tagName !== 'SELECT' || !PARTS[1].contains(document.activeElement)) fill(PARTS[1], [
     el('div', { class: 'set' }, el('fieldset', {}, el('legend', {}, 'Trades'), Object.entries(KINDS).map(([k, t]) => el('label', {}, el('input', { type: 'checkbox', checked: s.kinds.includes(k), 'data-key': `k${k}`, onchange: (e) => set({ kinds: e.target.checked ? [...s.kinds, k] : s.kinds.filter((x) => x !== k) }) }), ` ${t}`))),
       el('label', {}, 'Lowest rating to trade', el('select', { 'data-key': 'grade', onchange: (e) => set({ minGrade: e.target.value }) }, ['A', 'B', 'C', 'D'].map((g) => el('option', { value: g, selected: g === s.minGrade }, g === 'D' ? 'D (lost in testing)' : g)))),
       el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`)))),
@@ -164,10 +174,14 @@ function drawAgent() {
     s.on && el('p', { class: 'note' }, 'It takes only new signals, up to 10 minutes old (5 for a bounce from an option\u2019s own low). Signals from before it was switched on are left alone.'),
     ...(ratings ? s.kinds : []).filter((k) => k !== 'hero' && !ratings.setups.some((x) => x.kind === k && x.rating && 'ABCD'.indexOf(x.rating.grade) >= 0 && x.rating.grade <= s.minGrade)).map((k) => el('p', { class: 'note' }, `${KINDS[k]}: nothing will be traded, because no setup is rated ${s.minGrade} or better.`)),
     s.kinds.includes('hero') && el('p', { class: 'note' }, `Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account${s.both ? ', for both sides together. Both are sold when together they are worth 2.5 times what they cost (150% profit before charges), or at 15:15' : ''}. A bounce from an option\u2019s own low is bought alone, with a stop.`),
-    said('settings'),
-    el('h3', {}, 'Open trades'),
-    paper.positions.some((p) => p.option) && el('p', { class: 'note' }, feedNote()),
-    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${num(p.qty, 0)} at ${rs(p.entry)}, now ${rs(p.last)}${p.priced ? ` at ${new Date(p.priced).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour12: false })}` : ''}. ${p.reason}`), twinOf(p) && el('p', { class: 'note' }, `Both sides together: ${rs(p.last + twinOf(p).last)} now, sold at ${rs(p.pairAt)}.`), said(p.id)), el('b', { class: tone(p.pnl) }, money(p.pnl)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, twinOf(p) ? 'Close both' : 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
+    said('settings')]);
+  const live = calls?.session.state === 'open';
+  fill(PARTS[2], [
+    el('h3', {}, 'Open trades'), signIn(),
+    paper.positions.length > 0 && el('p', { class: 'note' }, live ? [el('b', { class: 'beat' }, el('i', { class: paperFailed ? 'dot-off' : 'dot-on' }), paperFailed ? `Not updating since ${secs(paper.now)}. ` : `Updated ${secs(paper.now)}. `), feedNote()] : 'The market is closed, so prices are not moving.'),
+    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', { class: 'note' }, `${num(p.qty, 0)} at ${rs(p.entry)}, now ${rs(p.last)}${p.priced ? ` at ${secs(p.priced)}` : ''}. ${p.reason}`), twinOf(p) && el('p', { class: 'note' }, `Both sides together: ${rs(p.last + twinOf(p).last)} now, sold at ${rs(p.pairAt)}.`), said(p.id)), el('b', { class: `${tone(p.pnl)} ${moved(p)}` }, money(p.pnl)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, twinOf(p) ? 'Close both' : 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
+  ]);
+  fill(PARTS[3], [
     el('h3', {}, 'What it did'),
     paper.log.length ? el('ul', { class: 'log' }, paper.log.slice(0, expanded.has('log') ? 40 : 6).map((l) => el('li', {}, el('span', { class: 'dim' }, `${new Date(l.time).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}, ${time(l.time)}`), el('div', {}, l.text, l.reason && el('p', { class: 'note' }, l.reason))))) : el('p', { class: 'empty' }, 'Nothing yet.'),
     paper.log.length > 6 && el('button', { type: 'button', class: 'more', 'data-key': 'mlog', onclick: () => { expanded.has('log') ? expanded.delete('log') : expanded.add('log'); drawAgent(); } }, expanded.has('log') ? 'Show less' : 'Show more'),
@@ -257,15 +271,18 @@ const calm = async (job) => { try { await job(); } catch { /* the next try is sc
 async function loadCalls() {
   try { const [c, p] = await Promise.all([get('/api/calls'), get('/api/paper')]); calls = c; paper = p; failed = null; loadedAt = Date.now(); drawSignals(); }
   catch (e) { failed = e.message; }
-  if (document.activeElement?.tagName === 'SELECT') { drawCalls(); drawTiles(); } else draw(); // a redraw would close an open menu
+  draw();
   const wait = failed ? 10_000 : !calls?.updated || !calls.calls.long ? 3000 : calls.calls.hero.ready?.length || (paper?.kite?.live && calls.calls.hero.calls.some((c) => c.status === 'open')) ? 3000 : calls.session.state === 'open' ? 15_000 : 60_000;
   setTimeout(loadCalls, wait);
 }
-// Open trades are refreshed far more often than the calls.
-setInterval(async () => {
-  if (document.hidden || !paper?.positions.length || calls?.session.state !== 'open' || busy.size || document.activeElement?.tagName === 'SELECT') return;
-  await calm(async () => { paper = await get('/api/paper'); drawAgent(); drawTiles(); });
-}, 3000);
+// Open trades are refreshed every second, one request at a time.
+(async function follow() {
+  if (!document.hidden && paper?.positions.length && calls?.session.state === 'open' && !busy.size) {
+    try { const p = await get('/api/paper'); if (!busy.size) paper = p; paperFailed = false; } catch { paperFailed = true; }
+    drawAgent(); drawTiles();
+  }
+  setTimeout(follow, 1000);
+})();
 let ratingTimer;
 async function loadRatings() {
   clearTimeout(ratingTimer);
