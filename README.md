@@ -152,3 +152,8 @@ Keep it private: the price sources are for personal use.
 | `data/ratings.json` | Backtest results, written by `research/ratings.mjs` |
 | `public/` | The page |
 | `data/nifty50.csv` | Fallback index list, used if NSE's current one cannot be fetched |
+
+## Keeping the paper account
+
+The paper account is saved in `data/state.json` after every change. Versions before 29 December 2026 could stop
+saving, so before you stop one of those, run `npm run save-paper` while it is still running.
