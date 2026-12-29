@@ -54,7 +54,7 @@ function card(c) {
     : c.kind === 'options' ? [['Index entry', num(c.entry)], ['Index stop', [`${num(c.stop)} `, el('b', { class: 'dim' }, `(${pct((c.stop / c.entry - 1) * 100)})`)]], ['Index target', [`${num(c.target)} `, el('b', { class: 'dim' }, `(${pct((c.target / c.entry - 1) * 100)})`)]], c.exit ? ['Index at the end', num(c.exit)] : ['Index now', num(c.last)]]
     : [[c.status === 'new' && !c.opened ? 'Buy at about' : 'Entry', rs(c.entry)], ['Stop loss', at(c, c.stop)], ['Target', at(c, c.target)], over && c.exit ? [c.side < 0 ? 'Bought back at' : 'Sold at', at(c, c.exit)] : [c.priced ? `Price now, ${time(c.priced)}` : c.kind === 'swing' ? 'Last close' : 'Last price', rs(c.last)]];
   const done = paper?.closed.filter((p) => p.callId === c.id) ?? [], made = done.reduce((t, p) => t + p.pnl, 0);
-  const mine = o && paper && !held && (done.length ? [el('b', {}, `Your paper account traded this with ${rs(usedIn(done), 0)}: `), el('b', { class: tone(made) }, money(made))] : paper.reasons?.[c.id] ? [`Not in your paper account. ${paper.reasons[c.id]}`] : over && c.kind === 'hero' ? ['Signal only. Your paper account has no trade on it.'] : null);
+  const other = !held && holder(c), mine = o && paper && !held && (done.length || !other) && (done.length ? [el('b', {}, `Your paper account traded this with ${rs(usedIn(done), 0)}: `), el('b', { class: tone(made) }, money(made))] : paper.reasons?.[c.id] ? [`Not in your paper account. ${paper.reasons[c.id]}`] : over && c.kind === 'hero' ? ['Signal only. Your paper account has no trade on it.'] : null);
   const when = `Signal ${isoDay(c.date)}, ${c.kind === 'swing' ? '15:30' : c.time}`, key = `open ${c.id}`, wide = expanded.has(key), flip = () => { wide ? expanded.delete(key) : expanded.add(key); drawCalls(); smc.draw(); };
   const state = c.touched ? `Reached its ${c.touched} today` : c.opened ? 'Open since 09:15 today' : c.status === 'new' && c.buyOn ? `New: buy on ${isoDay(c.buyOn)}, 09:15` : STATUS[c.status];
   const extra = [`${two ? `Both sides are bought and sold together at 2.5 times their cost, or at 15:15. The result shown is for this ${o.type === 'CE' ? 'call' : 'put'} alone, ${c.stop ? `sold at ${rs(c.target)}, at its stop of ${rs(c.stop)}` : `sold at ${rs(c.target)}`} or at 15:15.` : ''}${both && !c.other && !over ? (c.noOther ? ' There is no opposite option in the same price range, so both sides cannot be bought.' : ' Waiting for a price for the opposite option.') : ''}`.trim(),
@@ -69,7 +69,7 @@ function card(c) {
     wide && about(c, { two, over, pay, opt, extra, rate: ratings?.setups.find((x) => x.id === c.setupId)?.rating }),
     el('span', { class: 'hint', 'aria-hidden': 'true', onclick: flip }, wide ? 'Close' : 'Why and how'),
     el('div', { class: 'foot' }, el('span', {}, `${when} · `, el('b', { class: over ? tone(c.r) : '' }, state), c.r != null && (c.status !== 'new' || c.opened) ? el('span', { class: tone(c.r) }, ` ${signed(c.r, 1)} × risk`) : ''),
-      held ? el('b', {}, `Paper trade: ${rs(usedIn(mineNow), 0)} used`) : canTrade && (!both || two) ? el('button', { type: 'button', class: 'act', 'data-key': `t${c.id}`, disabled: busy.has(c.id), onclick: () => act(c.id, '/api/paper/trade', { call: c.id }) }, two ? 'Paper trade both' : 'Paper trade') : ''),
+      held ? el('b', {}, `Paper trade: ${rs(usedIn(mineNow), 0)} used`) : other ? el('b', {}, `${other.name} has traded this`) : canTrade && (!both || two) ? el('button', { type: 'button', class: 'act', 'data-key': `t${c.id}`, disabled: busy.has(c.id), onclick: () => act(c.id, '/api/paper/trade', { call: c.id }) }, two ? 'Paper trade both' : 'Paper trade') : ''),
     mine && el('p', { class: 'note' }, mine),
     said(c.id));
 }
@@ -156,12 +156,44 @@ const secs = (ms) => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/
 const feedNote = () => { const has = (x) => paper.positions.some((p) => Boolean(p.option) === x); return paper.kite?.live ? 'Prices are live from Kite, about every second.' : [has(false) && 'Shares: from Yahoo, every 3 seconds.', has(true) && 'Options: 1 to 2 minutes old, because free sources publish them once a minute.'].filter(Boolean).join(' '); };
 const signIn = () => paper.kite?.on && paper.kite.error && calls?.session.state === 'open' && el('p', { class: 'warn' }, /session|login|sign/i.test(paper.kite.error) ? ['Your Kite sign-in has expired; it ends every morning. For live prices, run ', el('code', {}, 'kite auth login'), ' in a new terminal window. No restart is needed.'] : `Kite is not giving prices: ${paper.kite.error}`);
 // Each part is filled on its own, so the settings can stay still while prices move.
-const PARTS = ['account', 'settings', 'open', 'today', 'done', 'log'].map((k) => el('div', { class: `part-${k}` })); $('agent-body').append(...PARTS);
+const PARTS = ['account', 'settings', 'open', 'share', 'today', 'done', 'log'].map((k) => el('div', { class: `part-${k}` })); $('agent-body').append(...PARTS);
 const shownAt = new Map();
 const KINDS = { intraday: 'Intraday', options: 'Options', hero: 'Hero/zero', swing: 'Swing', long: 'Long term' };
 let paperFailed = false;
 // Flashes a result whose price has just changed.
 function moved(p) { const was = shownAt.get(p.id); if (was?.last === p.last) return Date.now() - was.at < 900 ? was.way : ''; const way = was ? (p.last > was.last ? 'went-up' : 'went-down') : ''; shownAt.set(p.id, { last: p.last, way, at: Date.now() }); return way; }
+const dayOf = (ms) => new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
+const titleOf = (p) => [el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`];
+const openLines = (p) => [...titleOf(p), el('p', {}, 'Money used: ', el('b', {}, rs(used(p), 0)), `, for ${num(p.qty, 0)} ${p.side < 0 ? 'sold' : 'bought'} at ${rs(p.entry)}${p.fee ? `. Charges ${rs(p.fee, 0)}` : ''}`), el('p', { class: 'note' }, `Now ${rs(p.last)}${p.priced ? ` ${dayOf(p.priced) === dayOf(Date.now()) ? '' : `on ${dayOf(p.priced)}, `}at ${secs(p.priced)}`.replace(', at', ',') : ''}. ${p.reason}`)];
+const endedRow = (p) => el('li', {}, el('div', {}, ...titleOf(p), el('p', {}, 'Money used: ', el('b', {}, rs(used(p), 0)), `. Charges ${rs(p.fee, 0)}`), el('p', { class: 'note' }, `${p.why}. ${num(p.qty, 0)} ${p.side < 0 ? 'sold' : 'bought'} at ${rs(p.entry)} on ${dayOf(p.time)}, ${time(p.time)}, and ${p.side < 0 ? 'bought back' : 'sold'} at ${rs(p.exit)} on ${dayOf(p.closed)}, ${time(p.closed)}.`)), el('b', { class: tone(p.pnl) }, result(p)));
+const when = (ms) => (dayOf(ms) === dayOf(Date.now()) ? `today at ${time(ms)}` : `on ${dayOf(ms)}, ${time(ms)}`);
+// Sharing through the repository: the button for my own trades, then what others
+// have shared. The first part is filled only when it changes, so that a name can
+// be typed while prices move.
+let myName = null, shareKey = null;
+const shareMine = el('div', { class: 'share-mine' }), shareOthers = el('div', {}); PARTS[3].append(shareMine, shareOthers);
+// One box for good, so a redraw cannot move the cursor while a name is typed.
+const nameBox = el('input', { type: 'text', maxlength: 30, autocomplete: 'off', 'data-key': 'share-name', oninput: (e) => { myName = e.target.value; }, onkeydown: (e) => { if (e.key === 'Enter') publish(); } });
+const publish = () => act('share', '/api/share', { name: myName ?? paper.shared.name });
+function drawShare() {
+  const x = paper.shared;
+  if (!x) return;
+  const wait = busy.has('share'), key = JSON.stringify([x.off, x.error, x.name, x.at && when(x.at), x.changed, wait, message?.key === 'share' && message.text]);
+  if (key !== shareKey) {
+    shareKey = key;
+    if (myName == null) nameBox.value = x.name;
+    const typing = document.activeElement === nameBox && [nameBox.selectionStart, nameBox.selectionEnd];
+    fill(shareMine, [el('h3', {}, 'Share with others'), x.off ? el('p', { class: 'note' }, x.off) : el('p', { class: 'note' }, 'Puts your paper trades in this app\u2019s GitHub repository. Others see them when they refresh their page. Anyone who can open the repository can see them.'),
+      !x.off && el('div', { class: 'share-form' }, el('label', {}, 'Your name', nameBox), el('button', { type: 'button', class: `act${x.at && !x.changed ? '' : ' go'}`, 'data-key': 'share', disabled: wait, onclick: publish }, wait ? 'Sharing\u2026' : 'Share my trades')),
+      !x.off && el('p', { class: 'note' }, !x.at ? 'Not shared yet.' : `Last shared ${when(x.at)}. ${x.changed ? 'Your trades have changed since then.' : 'No trade has changed since then.'}`), said('share'), x.error && el('p', { class: 'say' }, `Could not get the latest shared trades. ${x.error}`)]);
+    if (typing) { nameBox.focus({ preventScroll: true }); nameBox.setSelectionRange(...typing); }
+  }
+  fill(shareOthers, x.people.map((p) => { const id = `who ${p.id}`, shut = expanded.has(id), all = expanded.has(`all ${p.id}`), total = p.equity - p.start; return el('div', { class: 'person' },
+    el('button', { type: 'button', class: 'person-top', 'data-key': id, 'aria-expanded': String(!shut), onclick: () => { shut ? expanded.delete(id) : expanded.add(id); drawAgent(); } }, el('span', {}, el('b', {}, p.name), el('small', {}, `Shared ${when(p.at)}`)), el('span', {}, `${p.open} open, ${p.closedCount} finished`, el('small', { class: tone(total) }, money(total)))),
+    !shut && el('p', { class: 'note' }, p.positions.length ? 'Open trades' : 'No open trades'), !shut && el('ul', { class: 'pos' }, p.positions.map((t) => el('li', {}, el('div', {}, ...openLines(t)), el('b', { class: `${tone(t.pnl)} ${moved({ id: p.id + t.id, last: t.last })}` }, result(t))))), !shut && p.ended > 0 && el('p', { class: 'note' }, `${p.ended} more ${p.ended === 1 ? 'was' : 'were'} open when shared and must have ended since. The result has not been shared yet.`), !shut && p.closed.length > 0 && el('p', { class: 'note' }, 'Finished trades'), !shut && el('ul', { class: 'pos' }, p.closed.slice(0, all ? 50 : 3).map(endedRow)),
+    !shut && p.closed.length > 3 && el('button', { type: 'button', class: 'more', 'data-key': `all ${p.id}`, onclick: () => { all ? expanded.delete(`all ${p.id}`) : expanded.add(`all ${p.id}`); drawAgent(); } }, all ? 'Show less' : 'Show more')); }));
+}
+const holder = (c) => paper?.shared?.people.find((x) => [...x.positions, ...x.closed].some((p) => p.callId === c.id));
 function drawAgent() {
   if (!paper) return;
   const s = paper.settings, set = (x) => act('settings', '/api/paper/settings', x);
@@ -186,18 +218,19 @@ function drawAgent() {
   fill(PARTS[2], [
     el('h3', {}, 'Open trades'), signIn(),
     paper.positions.length > 0 && el('p', { class: 'note' }, live ? [el('b', { class: 'beat' }, el('i', { class: paperFailed ? 'dot-off' : 'dot-on' }), paperFailed ? `Not updating since ${secs(paper.now)}. ` : `Updated ${secs(paper.now)}. `), feedNote()] : 'The market is closed, so prices are not moving.'),
-    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', {}, 'Money used: ', el('b', {}, rs(used(p), 0)), `, for ${num(p.qty, 0)} ${p.side < 0 ? 'sold' : 'bought'} at ${rs(p.entry)}${p.fee ? `. Charges ${rs(p.fee, 0)}` : ''}`), el('p', { class: 'note' }, `Now ${rs(p.last)}${p.priced ? ` at ${secs(p.priced)}` : ''}. ${p.reason}`), twinOf(p) && el('p', { class: 'note' }, `Both sides together: ${rs(usedIn([p, twinOf(p)]), 0)} used. They are worth ${rs(p.last + twinOf(p).last)} now, and are sold at ${rs(p.pairAt)}.`), said(p.id)), el('b', { class: `${tone(p.pnl)} ${moved(p)}` }, result(p)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, twinOf(p) ? 'Close both' : 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
+    paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, ...openLines(p), twinOf(p) && el('p', { class: 'note' }, `Both sides together: ${rs(usedIn([p, twinOf(p)]), 0)} used. They are worth ${rs(p.last + twinOf(p).last)} now, and are sold at ${rs(p.pairAt)}.`), said(p.id)), el('b', { class: `${tone(p.pnl)} ${moved(p)}` }, result(p)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, twinOf(p) ? 'Close both' : 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
   ]);
+  drawShare();
   drawOptionCalls();
-  const ended = expanded.has('done') ? paper.closed : paper.closed.slice(0, 6), day = (ms) => new Date(ms).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' });
-  fill(PARTS[4], [
+  const ended = expanded.has('done') ? paper.closed : paper.closed.slice(0, 6);
+  fill(PARTS[5], [
     el('h3', {}, 'Finished trades'),
     ...(paper.closed.length ? [el('p', { class: 'note' }, 'A trade moves here when it is sold: at its target, its stop, its time limit, or by you. The result is after charges.'),
-      el('ul', { class: 'pos' }, ended.map((p) => el('li', {}, el('div', {}, el('b', {}, p.name), p.option ? ` ${optionName(p.option)}` : ` ${p.sideName.toLowerCase()}`, el('p', {}, 'Money used: ', el('b', {}, rs(used(p), 0)), `. Charges ${rs(p.fee, 0)}`), el('p', { class: 'note' }, `${p.why}. ${num(p.qty, 0)} ${p.side < 0 ? 'sold' : 'bought'} at ${rs(p.entry)} on ${day(p.time)}, ${time(p.time)}, and ${p.side < 0 ? 'bought back' : 'sold'} at ${rs(p.exit)} on ${day(p.closed)}, ${time(p.closed)}.`)), el('b', { class: tone(p.pnl) }, result(p)))))]
+      el('ul', { class: 'pos' }, ended.map(endedRow))]
       : [el('p', { class: 'empty' }, 'None yet. A trade moves here when it is sold.')]),
     paper.closed.length > 6 && el('button', { type: 'button', class: 'more', 'data-key': 'mdone', onclick: () => { expanded.has('done') ? expanded.delete('done') : expanded.add('done'); drawAgent(); } }, expanded.has('done') ? 'Show less' : 'Show more'),
   ]);
-  fill(PARTS[5], [
+  fill(PARTS[6], [
     el('h3', {}, 'What it did'),
     paper.log.length ? el('ul', { class: 'log' }, paper.log.slice(0, expanded.has('log') ? 40 : 6).map((l) => el('li', {}, el('span', { class: 'dim' }, `${new Date(l.time).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' })}, ${time(l.time)}`), el('div', {}, l.text, l.reason && el('p', { class: 'note' }, l.reason))))) : el('p', { class: 'empty' }, 'Nothing yet.'),
     paper.log.length > 6 && el('button', { type: 'button', class: 'more', 'data-key': 'mlog', onclick: () => { expanded.has('log') ? expanded.delete('log') : expanded.add('log'); drawAgent(); } }, expanded.has('log') ? 'Show less' : 'Show more'),
@@ -214,8 +247,8 @@ function fate(c) {
   return paper?.reasons?.[c.id] ? [el('b', {}, 'Not taken. '), paper.reasons[c.id]] : null;
 }
 function drawOptionCalls() {
-  const list = calls?.current?.date === calls?.session.date ? [...calls.calls.hero.calls, ...calls.calls.options].filter((c) => fate(c) && !(lost(c) && c.kind === 'options' && paper.settings.minGrade !== 'D')) : [];
-  fill(PARTS[3], list.length ? [el('h3', {}, 'Today\u2019s option calls'), el('ul', { class: 'log' }, list.map((c) => el('li', {}, el('span', { class: 'dim' }, c.time), el('div', {}, el('b', {}, c.name), c.option ? ` ${optionName(c.option)}` : ` ${c.sideName.toLowerCase()}`, el('p', { class: 'note' }, fate(c))))))] : []);
+  const list = calls && calls.current?.date === calls.session.date ? [...calls.calls.hero.calls, ...calls.calls.options].filter((c) => fate(c) && !(lost(c) && c.kind === 'options' && paper.settings.minGrade !== 'D')) : [];
+  fill(PARTS[4], list.length ? [el('h3', {}, 'Today\u2019s option calls'), el('ul', { class: 'log' }, list.map((c) => el('li', {}, el('span', { class: 'dim' }, c.time), el('div', {}, el('b', {}, c.name), c.option ? ` ${optionName(c.option)}` : ` ${c.sideName.toLowerCase()}`, el('p', { class: 'note' }, fate(c))))))] : []);
 }
 
 function drawSignals() {
@@ -271,10 +304,13 @@ const outcome = (c) => (c.status === 'open' ? (c.r == null ? 'Open' : `${signed(
 function drawTiles() {
   const alert = $('calls-alert'), cur = calls?.current, stale = cur?.live && cur.ageMin > 10;
   alert.hidden = !(failed || stale || (calls && Object.keys(calls.problems).length)); alert.textContent = alert.hidden ? '' : failed && !calls ? `${failed} Trying again.` : $('calls-when').textContent;
+  const news = paper?.shared?.code, late = news?.update ? 'A newer version of this app is available. Stop the app, run git pull, and start it again.' : news?.restart ? 'This app was updated. Stop it and start it again to use the new version.' : '';
+  $('update').hidden = !late; $('update').textContent = late;
+  const friend = paper?.shared?.people.find((x) => x.positions.length);
   const trades = paper && paper.positions.filter((p) => !(p.second && twinOf(p))).length;
   if (paper) tile('paper', { nav: paper.positions.length || '', big: rs(paper.equity, 0), pill: pill(paper.today), sub: paper.settings.on ? `Agent is on, trading ${paper.settings.kinds.map((k) => KINDS[k].toLowerCase()).join(', ')}` : 'Agent is off',
     art: { start: paper.start, points: [...paper.curve.slice(-40, -1).map((x) => x.equity), paper.equity].map((x) => Math.round(x / 50) * 50) },
-    rows: paper.positions.slice(0, 4).map((p) => [p.option ? optionShort(p) : p.name, money(p.pnl), tone(p.pnl)]), more: paper.positions.length ? `${trades} open ${trades === 1 ? 'trade' : 'trades'} using ${rs(usedIn(paper.positions), 0)}, ${paper.closedCount} finished` : `No open trades, ${paper.closedCount} finished` });
+    rows: paper.positions.slice(0, 4).map((p) => [p.option ? optionShort(p) : p.name, money(p.pnl), tone(p.pnl)]), more: paper.positions.length ? `${trades} open ${trades === 1 ? 'trade' : 'trades'} using ${rs(usedIn(paper.positions), 0)}, ${paper.closedCount} finished${friend ? `. ${friend.name} shared ${friend.open} open` : ''}` : `No open trades, ${paper.closedCount} finished${friend ? `. ${friend.name} shared ${friend.open} open` : ''}` });
   if (ratings) { const n = (g) => ratings.setups.filter((s) => s.rating?.grade === g).length; tile('ratings', { big: `${n('A') + n('B')} of ${ratings.setups.length}`, sub: 'setups made money in testing', art: { counts: ['A', 'B', 'C', 'D'].map(n) }, more: `D means it lost money. ${n('D')} did.` }); }
   if (!calls) return;
   const { hero, options, intraday, swing, long } = calls.calls, good = (x) => x.filter((c) => !lost(c)), open = (x) => x.filter((c) => ['open', 'new'].includes(c.status));
@@ -307,12 +343,17 @@ async function loadCalls() {
 }
 // Open trades are refreshed every second, one request at a time.
 (async function follow() {
-  if (!document.hidden && paper?.positions.length && calls?.session.state === 'open' && !busy.size) {
+  if (!document.hidden && (paper?.positions.length || paper?.shared?.people.some((x) => x.positions.length)) && calls?.session.state === 'open' && !busy.size) {
     try { const p = await get('/api/paper'); if (!busy.size) paper = p; paperFailed = false; } catch { paperFailed = true; }
     drawAgent(); drawTiles();
   }
   setTimeout(follow, 1000);
 })();
+// Gets what others have shared: when the page opens, and every minute after that.
+async function loadShared(first) {
+  if (!document.hidden && !busy.size) await calm(async () => { const p = await get('/api/shared', first ? { refresh: 1 } : {}); if (busy.size) return; paper = p; draw(); smc.draw(); });
+  setTimeout(loadShared, 60_000, false);
+}
 let ratingTimer;
 async function loadRatings() {
   clearTimeout(ratingTimer);
@@ -324,3 +365,4 @@ $('show-lost').addEventListener('change', (e) => { showLost = e.target.checked; 
 $('agent-on').addEventListener('click', () => act('settings', '/api/paper/settings', { on: !paper?.settings.on }));
 await loadRatings();
 loadCalls();
+loadShared(true);

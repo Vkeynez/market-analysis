@@ -13,6 +13,7 @@ import { Paper } from './lib/paper.js';
 import { Agent } from './lib/agent.js';
 import { Checker } from './lib/checker.js';
 import { openStore } from './lib/store.js';
+import { Sharing } from './lib/share.js';
 import { ALL_SETUPS } from './lib/setups.js';
 import { recorder } from './lib/recorder.js';
 import { EXPIRY_SETUPS, PAIR_SETUPS, BOUNCE_SETUP } from './lib/expiry.js';
@@ -39,7 +40,7 @@ const constituents = await provider.indexList(50);
 // With KITE_CLI set, prices come live from the Zerodha account signed in on this computer.
 // Yahoo then adds only what Kite does not have, such as the 52-week range, so it
 // is asked less often. If Yahoo fails, Kite's prices still come through.
-let engine = null, paper = null;
+let engine = null, paper = null, sharing = null;
 const kite = { on: Boolean(process.env.KITE_CLI), error: null, time: 0, failed: 0, asked: new Set(), quotes: new Map() };
 const live = { on: Boolean(process.env.KITE_CLI), down: 0, time: 0, error: null }, yahoo = { time: 0, error: null, down: 0, failed: 0 }, base = new Map();
 async function askYahoo(symbols) {
@@ -80,9 +81,9 @@ async function quotes(symbols, maxAge = 2500) {
   }
 }
 function keep(list) { for (const q of list) engine?.prices.set(q.symbol, q); paper?.touchShares(engine.prices); return list; }
-const heldShares = () => (paper?.s.positions ?? []).filter((p) => !p.option).map((p) => p.symbol);
+const heldShares = () => [...(paper?.s.positions ?? []).filter((p) => !p.option).map((p) => p.symbol), ...(sharing?.symbols() ?? [])];
 const hub = new QuoteHub({
-  // Shares held in the paper account are asked for in the same request.
+  // Shares held in the paper account, and in those shared by others, are asked for in the same request.
   fetchQuotes: (symbols) => quotes([...new Set([...symbols, ...heldShares()])]),
   pace: (world) => (engine?.session().state !== 'open' ? (world ? 15_000 : null) : live.on && live.down < Date.now() ? 1500 : 3000),
   baseSymbols: [...provider.INDICES, ...provider.SECTORS, ...constituents].map((s) => s.symbol),
@@ -95,6 +96,8 @@ engine = new Engine({ quotes: provider.quotes, fiveMinutes: provider.fiveMinutes
 paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)], 8000)).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }])) });
 const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
+paper.others = sharing = new Sharing({ dir: ROOT, store, paper, engine });
+sharing.setup(); // notes which version of the code is running
 engine.held = () => paper.s.positions;
 engine.start();
 // With Kite signed in, one request a second brings the prices of everything on the
@@ -137,7 +140,7 @@ if (kite.on) (async function follow() {
   if (checker.due()) checker.run();
   setTimeout(work, 10_000);
 })();
-const paperView = () => ({ ...paper.view(), mode: agent.mode, kite: { on: kite.on, error: kite.error, live: Date.now() - kite.time < 15_000 }, now: Date.now(), reasons: agent.reasons() });
+const paperView = () => ({ ...paper.view(), mode: agent.mode, kite: { on: kite.on, error: kite.error, live: Date.now() - kite.time < 15_000 }, now: Date.now(), reasons: agent.reasons(), shared: sharing.view() });
 
 // Shares one upstream request between callers and keeps the answer for ttl.
 const cache = new Map();
@@ -183,6 +186,7 @@ const api = {
   '/api/calls': async () => { engine.watch(); return engine.snapshot(); },
   '/api/smc': async (url) => { const kind = url.searchParams.get('kind'); if (!['intraday', 'options', 'swing'].includes(kind)) throw new BadRequest('Unknown kind'); return engine.smc(kind); },
   '/api/paper': async () => paperView(),
+  '/api/shared': async (url) => { await sharing.sync(url.searchParams.has('refresh') ? 2000 : undefined); return paperView(); },
   '/api/ratings': async () => ({ setups: [...ALL_SETUPS, ...EXPIRY_SETUPS, ...PAIR_SETUPS, BOUNCE_SETUP].map(({ rule, score, ...s }) => ({ ...s, rating: ratings.setups[s.id] ?? null })), hero: ratings.setups['hero:cheap'], ideas: CONTEXT_IDEAS, check: checker.view(), record: paper.record() }),
 };
 // Whether the Indian market is open, and where the data on the page comes from.
@@ -208,6 +212,7 @@ const actions = {
   },
   '/api/paper/close': async (b) => done(await paper.closeNow(String(b.id))),
   '/api/paper/reset': async () => done(await paper.reset()),
+  '/api/share': async (b) => { const r = await sharing.push(b.name); if (r.ok) await sharing.sync(0); return done(r); },
   '/api/ratings/check': async () => { checker.run(); return checker.view(); },
 };
 

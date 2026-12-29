@@ -112,6 +112,19 @@ Use `KITE_CLI` only on your own computer: its sign-in can place real orders and 
 sit on a hosted server. This app only ever runs `kite market quote`. It has not been
 tested against a real Kite account yet.
 
+## Sharing paper trades
+
+**Share my trades** on the Paper page puts your paper trades in this repository, on the branch `paper-trades`: one
+file for each person, never on the branch of the code. Others see them when they refresh their page (it also looks
+every minute). Anyone who can open the repository can see them, and old versions stay in its history. To share,
+your computer must be signed in to GitHub with an account that can push here; to look, being able to `git pull` is enough.
+
+Before each new paper trade the app gets the latest shared trades, and does not take one that somebody else already
+has: the same call, or an open trade of the same type in the same share or index and direction. It can only know about trades
+that were shared. If others are known to share and GitHub does not answer, the trade waits.
+
+The page also says when a newer version of the app is on GitHub, or was pulled but not yet started.
+
 ## Where prices come from
 
 Yahoo Finance's unofficial endpoints, suitable for personal use. **NSE and BSE prices
@@ -163,6 +176,7 @@ Keep it private: the price sources are for personal use.
 | `lib/engine.js`, `lib/feeds.js` | Live calls and their data |
 | `lib/backtest.js`, `lib/checker.js` | Backtests and the backtest agent |
 | `lib/paper.js`, `lib/agent.js` | Paper account and its agent |
+| `lib/share.js` | Shares paper trades through this repository |
 | `data/ratings.json` | Backtest results, written by `research/ratings.mjs` |
 | `public/` | The page |
 | `data/nifty50.csv` | Fallback index list, used if NSE's current one cannot be fetched |
