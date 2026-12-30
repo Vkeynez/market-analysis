@@ -1,8 +1,12 @@
 // Rates every setup on the downloaded history and writes data/ratings.json.
 // Usage: node research/ratings.mjs <data folder> [day|options|swing|long|hero|expiry ...]
+// `patterns` tests candle patterns and support and resistance on options, next to the
+// option rules of the app, on 2022-2023 (m5old/) and on the years since. It only prints.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { testDay, testOptions, testSwing, testLong, testExpiry, toDays } from '../lib/backtest.js';
+import { PATTERN_SETUPS } from './patterns.mjs';
+import { INDEX_SETUPS } from '../lib/setups.js';
+import { optionTrades, result, testDay, testOptions, testSwing, testLong, testExpiry, toDays } from '../lib/backtest.js';
 
 const [dir, ...only] = process.argv.slice(2);
 const parts = only.length ? only : ['day', 'options', 'swing', 'long', 'hero', 'expiry'];
@@ -16,13 +20,21 @@ const intraday = (folder = 'm5') => {
   return new Map([...by].map(([s, c]) => [s, toDays(c)]));
 };
 const daily = () => JSON.parse(zlib.gunzipSync(fs.readFileSync(`${dir}/panel.json.gz`)));
+// NIFTY and BANK NIFTY with their option contracts, and India VIX by date.
+const indices = (folder) => {
+  const m = intraday(folder), r = JSON.parse(fs.readFileSync(`${dir}/INDIAVIX.json`)).chart.result[0];
+  const vix = new Map(r.timestamp.map((t, i) => [new Date((t + 19800) * 1000).toISOString().slice(0, 10), r.indicators.quote[0].close[i]]));
+  return [[{ days: m.get('NIFTY'), step: 50, lot: 65, monthly: false, ivScale: 1 }, { days: m.get('BANKNIFTY'), step: 100, lot: 30, monthly: true, ivScale: 1.15 }], vix];
+};
 const run = {
   // m5b/ holds the other shares of the NIFTY 200, for the rules on busy shares.
   day: () => { const m = intraday(), nifty = m.get('NIFTY'); m.delete('NIFTY'); m.delete('BANKNIFTY'); return testDay(m, nifty, intraday('m5b')); },
-  options: () => {
-    const m = intraday(), r = JSON.parse(fs.readFileSync(`${dir}/INDIAVIX.json`)).chart.result[0];
-    const vix = new Map(r.timestamp.map((t, i) => [new Date((t + 19800) * 1000).toISOString().slice(0, 10), r.indicators.quote[0].close[i]]));
-    return testOptions([{ days: m.get('NIFTY'), step: 50, lot: 65, monthly: false, ivScale: 1 }, { days: m.get('BANKNIFTY'), step: 100, lot: 30, monthly: true, ivScale: 1.15 }], vix);
+  options: () => testOptions(...indices()),
+  patterns: async () => {
+    const all = [...INDEX_SETUPS, ...PATTERN_SETUPS], [before, since] = [await optionTrades(...indices('m5old'), all), await optionTrades(...indices(), all)];
+    const show = (x) => (x.trades ? `${String(x.trades).padStart(5)} trades ${(x.win * 100).toFixed(1)}% won, average ${(x.avg * 100).toFixed(2)}%` : 'no trades').padEnd(42);
+    for (const s of all) { const [a, b, c] = [before.get(s.id), since.get(s.id), [...before.get(s.id), ...since.get(s.id)]].map((t) => result(s, t, undefined, 60)); console.log(s.id.padEnd(38), show(a), '|', show(b), '|', c.grade, `t ${c.t?.toFixed(2)}`); }
+    return [];
   },
   swing: () => testSwing(daily()),
   long: () => testLong(daily()),
@@ -41,6 +53,7 @@ const run = {
 };
 for (const p of parts) {
   const rows = await run[p]();
+  if (!rows.length) continue;
   const saved = fs.existsSync(out) ? JSON.parse(fs.readFileSync(out)) : { setups: {} };
   for (const r of rows) saved.setups[r.id] = JSON.parse(JSON.stringify(r, (k, v) => (typeof v === 'number' ? Number(v.toPrecision(4)) : v)));
   fs.writeFileSync(out, JSON.stringify(saved, null, 1) + '\n');

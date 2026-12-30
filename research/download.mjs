@@ -1,6 +1,7 @@
 // Downloads the public data the backtests use. Usage:
-//   node research/download.mjs <folder> nse|candles|busy
+//   node research/download.mjs <folder> nse|candles|busy|older
 // `busy` gets twelve months of the NIFTY 200 shares outside the NIFTY 50.
+// `older` gets the two indices for 2022 and 2023, into m5old/.
 // Files already present are skipped, so an interrupted run can be repeated.
 import fs from 'node:fs';
 import zlib from 'node:zlib';
@@ -41,10 +42,10 @@ if (what === 'nse') {
   const keys = parseConstituents(fs.readFileSync(new URL('../data/nifty50.csv', import.meta.url), 'utf8'));
   const all = (n) => fs.readFileSync(new URL(`../data/nifty${n}.csv`, import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => { const c = l.trim().split(','); return [c[2], c[4]]; }), top = new Set(all(50).map((x) => x[0]));
   const isin = new Map(fs.readFileSync(new URL('../data/nifty50.csv', import.meta.url), 'utf8').trim().split('\n').slice(1).map((l) => { const c = l.trim().split(','); return [c[2], c[4]]; }));
-  const list = what === 'busy' ? all(200).filter(([s]) => !top.has(s)).map(([s, i]) => [s, `NSE_EQ|${i}`, 'm5b']) : [['NIFTY', 'NSE_INDEX|Nifty 50'], ...keys.map((k) => { const s = k.symbol.replace('.NS', ''); return [s, `NSE_EQ|${isin.get(s)}`]; })];
-  if (what !== 'busy') list.push(['BANKNIFTY', 'NSE_INDEX|Nifty Bank'], ...Object.entries(EXPIRY_ONLY).map(([s, x]) => [s, x.key, 'x5']));
+  const list = what === 'older' ? [['NIFTY', 'NSE_INDEX|Nifty 50', 'm5old'], ['BANKNIFTY', 'NSE_INDEX|Nifty Bank', 'm5old']] : what === 'busy' ? all(200).filter(([s]) => !top.has(s)).map(([s, i]) => [s, `NSE_EQ|${i}`, 'm5b']) : [['NIFTY', 'NSE_INDEX|Nifty 50'], ...keys.map((k) => { const s = k.symbol.replace('.NS', ''); return [s, `NSE_EQ|${isin.get(s)}`]; })];
+  if (what === 'candles') list.push(['BANKNIFTY', 'NSE_INDEX|Nifty Bank'], ...Object.entries(EXPIRY_ONLY).map(([s, x]) => [s, x.key, 'x5']));
   // Newest first, so a partial download still covers every share.
-  for (let y = 2026, m = 12; y > (what === 'busy' ? 2025 : 2023); m === 1 ? (y--, m = 12) : m--) {
+  for (let y = what === 'older' ? 2023 : 2026, m = 12; y > ({ busy: 2025, older: 2021 }[what] ?? 2023); m === 1 ? (y--, m = 12) : m--) {
     const mm = String(m).padStart(2, '0');
     const end = y === 2026 && m === 12 ? '23' : new Date(Date.UTC(y, m, 0)).getUTCDate();
     for (const [name, key, folder = 'm5'] of list) {

@@ -70,6 +70,13 @@ No setup is rated A. Every intraday share setup with enough trades is rated D, e
   NIFTY and BANK NIFTY opening prices, scaled by VIX and time left. SENSEX, FIN NIFTY and
   MIDCAP NIFTY use that curve without option prices of their own. Real SENSEX options were
   dearer than modelled on the one day checked, so trust the D grades more than the size of a loss.
+- Candle patterns and support and resistance were tested on options too, with 62 rules (`research/patterns.mjs`,
+  run with `node research/ratings.mjs <data folder> patterns`). The app does not use them. After costs, trades lost 0.6%
+  on average on candle patterns, 0.8% on bounces off a level and 0.4% on retests, and made 0.6% on breaks of a level
+  (2022 to 2026).
+- The option ratings use 2024 to 2026. On 2022 and 2023, which they had not seen, the option setups rated B and C lost
+  0.3% a trade on average, after making 0.5% since. Only the two "strong first hour" setups made more than 1% a trade in
+  both periods with a B on all five years.
 - About 220 setups were tested, so some B and C ratings will be chance.
 - The SMC rules are in `lib/smc.js`. A rule only uses bars that have closed, and a test checks that. On past prices the
   intraday ones lost money after costs, apart from selling on "power of three" in busy shares, which came out near zero.
