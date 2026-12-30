@@ -76,6 +76,7 @@ No setup is rated A. Every intraday share setup with enough trades is rated D, e
 - Busy shares are up to 30 from the NIFTY 200, outside the NIFTY 50, with 1.5 times their usual volume for the time of day and a usual
   daily move above 2%. They are picked every five minutes from 09:40 to 14:05,
   and once more if the app is opened later.
+- The agent never takes SMC intraday share trades, whatever the lowest rating is. SMC option and swing calls are not affected.
 - The agent can hold one SMC option trade and one from the other rules on the same index.
 - Hero/zero covers NIFTY, SENSEX, BANK NIFTY, FIN NIFTY and MIDCAP NIFTY, each on its own expiry
   day. Signals come between 14:00 and 14:55, except bounces (below), and trades are sold by 15:15 (`lib/expiry.js`).

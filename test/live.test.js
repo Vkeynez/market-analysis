@@ -118,6 +118,12 @@ test('a long-term share stays when only its prices are missing; quotes are asked
   d.e.calls.long = { asOf: D(31), prices: D(31), rows: longs.slice(1) }; await d.paper.mark(); assert.equal(d.paper.s.positions.length, 5);
   d.e.series.set('S0.NS', { date: [D(31)] }); await d.paper.mark(); assert.equal(d.paper.s.positions.length, 4);
 });
+test('the agent takes no SMC intraday share trade at any rating, but takes SMC options', async () => {
+  const day = { ...swing, id: 'd', kind: 'intraday', setupId: 'intraday:smc-po3-hot:short', date: D(24), bar: 1, status: 'open' }, taken = async (call) => { const d = desk(call), a = d.agent(); d.paper.s.settings.minGrade = 'D'; await a.run(); return d.paper.s.positions.length; };
+  assert.equal(await taken(day), 0);
+  assert.equal(await taken({ ...day, setupId: 'intraday:orb15:long' }), 1);
+  assert.equal(await taken({ ...option, setupId: 'options:smc-po3:short' }), 1);
+});
 test('two requests at once open one trade', async () => {
   const d = desk(option), r = await Promise.all([d.paper.open(option, {}), d.paper.open(option, {})]);
   assert.deepEqual(r.map((x) => x.ok).sort(), [false, true]); assert.ok(d.paper.s.cash < START && d.paper.s.positions.length === 1);
