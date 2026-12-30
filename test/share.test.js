@@ -131,6 +131,10 @@ test('long-term shares count by the age of the list, day trades end with the mar
   let [p] = b.sharing.view().people; assert.deepEqual([p.open, p.ended], [2, 0]); assert.equal(b.sharing.taken(call({ id: 'new', kind: 'long', setupId: 'long:momentum', symbol: 'INFY.NS' })), 'Ravi already has this trade.');
   b.c.now += 5 * 3600_000; [p] = b.sharing.view().people; assert.deepEqual([p.open, p.ended], [1, 1]);
 });
+test('a hosted copy reads what others share but never pushes', async (t) => {
+  const w = await world(t), a = app(w.one), b = app(w.two); b.sharing.hosted = true; a.paper.s.positions = [trade()]; await a.sharing.push('Ravi');
+  assert.match((await b.sharing.push('Asha')).error, /server/); await b.sharing.sync(0); assert.equal(b.sharing.view().people.length, 1); assert.equal(b.sharing.taken(call()), 'Ravi already has this trade.');
+});
 test('git that does not answer is given up on time', async (t) => {
   const w = await world(t), started = Date.now(); await assert.rejects(runGit(w.one)(['-c', 'alias.wait=!sleep 20', 'wait'], { wait: 300 }), /timed out/); assert.ok(Date.now() - started < 3000);
 });

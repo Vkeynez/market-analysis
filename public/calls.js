@@ -183,7 +183,7 @@ function drawShare() {
     shareKey = key;
     if (myName == null) nameBox.value = x.name;
     const typing = document.activeElement === nameBox && [nameBox.selectionStart, nameBox.selectionEnd];
-    fill(shareMine, [el('h3', {}, 'Share with others'), x.off ? el('p', { class: 'note' }, x.off) : el('p', { class: 'note' }, 'Puts your paper trades in this app\u2019s GitHub repository. Others see them when they refresh their page. Anyone who can open the repository can see them.'),
+    fill(shareMine, x.hosted ? [el('h3', {}, 'Share with others'), el('p', { class: 'note' }, 'Everyone who signs in here uses this same paper account, so they already see these trades. For a second person, give them the address and the password.')] : [el('h3', {}, 'Share with others'), x.off ? el('p', { class: 'note' }, x.off) : el('p', { class: 'note' }, 'Puts your paper trades in this app\u2019s GitHub repository. Others see them when they refresh their page. Anyone who can open the repository can see them.'),
       !x.off && el('div', { class: 'share-form' }, el('label', {}, 'Your name', nameBox), el('button', { type: 'button', class: `act${x.at && !x.changed ? '' : ' go'}`, 'data-key': 'share', disabled: wait, onclick: publish }, wait ? 'Sharing\u2026' : 'Share my trades')),
       !x.off && el('p', { class: 'note' }, !x.at ? 'Not shared yet.' : `Last shared ${when(x.at)}. ${x.changed ? 'Your trades have changed since then.' : 'No trade has changed since then.'}`), said('share'), x.error && el('p', { class: 'say' }, `Could not get the latest shared trades. ${x.error}`)]);
     if (typing) { nameBox.focus({ preventScroll: true }); nameBox.setSelectionRange(...typing); }

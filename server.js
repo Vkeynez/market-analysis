@@ -96,7 +96,7 @@ engine = new Engine({ quotes: provider.quotes, fiveMinutes: provider.fiveMinutes
 paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)], 8000)).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }])) });
 const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
-paper.others = sharing = new Sharing({ dir: ROOT, store, paper, engine });
+paper.others = sharing = new Sharing({ dir: ROOT, store, paper, engine, hosted: Boolean(process.env.RENDER) });
 sharing.setup(); // notes which version of the code is running
 engine.held = () => paper.s.positions;
 engine.start();

@@ -151,9 +151,16 @@ Hosting it (below) works anywhere. To use your own computer instead, start it wi
 
 ## Hosting on Render
 
-`render.yaml` describes a free web service in Singapore. In Render choose **New, Blueprint**,
-pick this repository, and type a password for `APP_PASSWORD` when asked. For
-`DATABASE_URL`, paste the connection string of a new Neon database.
+`render.yaml` describes a free web service in Singapore, with the paper account in a free Neon database.
+
+1. In Neon, create a project in the Singapore region, press **Connect** and copy the connection string.
+2. To keep the paper trades of your computer: put `DATABASE_URL=<that string>` in `.env` there, start the app once,
+   check that the Paper page says "saved in your cloud database", stop the app and take the line out again.
+3. In Render choose **New, Blueprint**, pick this repository, and fill in `APP_PASSWORD` (10 characters or more) and
+   `DATABASE_URL`. `ANTHROPIC_API_KEY` can stay empty.
+
+Everyone who signs in uses the same paper account. Do not run a second copy on the same database. A hosted copy
+updates itself after each push to the branch, reads the trades shared on GitHub, and cannot share there. It has no Kite.
 
 Render's 750 free hours a month are shared by every free service in a workspace, and all
 of them stop when the hours run out. Do not add a keep-awake ping to this app in a
