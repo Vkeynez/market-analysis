@@ -132,7 +132,8 @@ are marked as 15 minutes delayed** (often they are only seconds behind), and the
 notice. The page refreshes every 3 seconds in market hours and every minute otherwise.
 
 Day calls use Upstox's public five-minute candles; option chains and flows come from NSE
-(`lib/feeds.js`).
+(`lib/feeds.js`). Where NSE refuses, option chains come from the page behind Upstox's own website, which is not a
+documented service and can change.
 
 All of the Yahoo part is in `lib/provider.js`. For live prices, write a module with the same
 exports on top of a broker API (Upstox, Zerodha Kite, Angel One) and import it in
@@ -156,8 +157,15 @@ Hosting it (below) works anywhere. To use your own computer instead, start it wi
 1. In Neon, create a project in the Singapore region, press **Connect** and copy the connection string.
 2. To keep the paper trades of your computer: put `DATABASE_URL=<that string>` in `.env` there, start the app once,
    check that the Paper page says "saved in your cloud database", stop the app and take the line out again.
+   If Render already has the string, suspend the service there first and resume it after you have stopped the app.
 3. In Render choose **New, Blueprint**, pick this repository, and fill in `APP_PASSWORD` (10 characters or more) and
-   `DATABASE_URL`. `ANTHROPIC_API_KEY` can stay empty.
+   `DATABASE_URL`. `ANTHROPIC_API_KEY` can stay empty. The Paper page says so when the database cannot be used, and why.
+
+Supabase works in place of Neon. Use its **Session pooler** string: the Direct connection cannot be reached from Render.
+
+NSE refuses cloud servers, and Yahoo gives them fewer figures. A hosted copy then takes the option chain, expiry dates,
+lot sizes and holidays from Upstox, and prices from a Yahoo page without company figures. The daily figures of
+institutions and share futures, GIFT Nifty and P/E ratios are missing there.
 
 Everyone who signs in uses the same paper account. Do not run a second copy on the same database. A hosted copy
 updates itself after each push to the branch, reads the trades shared on GitHub, and cannot share there. It has no Kite.

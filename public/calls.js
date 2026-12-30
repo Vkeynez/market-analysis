@@ -201,7 +201,8 @@ function drawAgent() {
   const total = paper.equity - paper.start;
   const who = paper.mode === 'claude' ? 'Claude decides which calls to take and gives its reason.' : 'It takes every call that meets your settings. Add an Anthropic API key on the server to have Claude choose.';
   fill(PARTS[0], [
-    el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who} ${paper.saved === 'database' ? 'Trades are saved in your cloud database.' : 'Trades are saved in a file on this computer.'}`),
+    el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who} ${paper.storeError ? '' : paper.saved === 'database' ? 'Trades are saved in your cloud database.' : 'Trades are saved in a file on this computer.'}`),
+    paper.storeError && el('p', { class: 'say', role: 'alert' }, el('b', {}, 'The account is not being saved. '), paper.storeError[0].toUpperCase() + paper.storeError.slice(1)),
     pairs([['Account value', rs(paper.equity, 0)], ['Since ' + isoDay(paper.since), el('span', { class: tone(total) }, `${money(total)} (${pct((total / paper.start) * 100)})`)], ['Today', el('span', { class: tone(paper.today) }, money(paper.today))], ['Money in open trades', rs(usedIn(paper.positions), 0)], ['Cash left', rs(paper.cash, 0)], ['Finished trades', paper.closedCount ? `${paper.closedCount}, ${paper.wins} made money` : 'None yet']], 'kv two')]);
   // Refilling would close a menu the user has open.
   if (document.activeElement?.tagName !== 'SELECT' || !PARTS[1].contains(document.activeElement)) fill(PARTS[1], [
@@ -209,7 +210,6 @@ function drawAgent() {
       el('label', {}, 'Lowest rating to trade', el('select', { 'data-key': 'grade', onchange: (e) => set({ minGrade: e.target.value }) }, ['A', 'B', 'C', 'D'].map((g) => el('option', { value: g, selected: g === s.minGrade }, g === 'D' ? 'D (lost in testing)' : g)))),
       el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`)))),
       el('label', {}, el('input', { type: 'checkbox', checked: s.both, 'data-key': 'both', onchange: (e) => set({ both: e.target.checked }) }), ' Hero/zero: buy the opposite option too')),
-    paper.storeError && el('p', { class: 'say', role: 'alert' }, `The account is not being saved: ${paper.storeError}`),
     s.on && el('p', { class: 'note' }, 'It takes only new signals, up to 10 minutes old (5 for a bounce from an option\u2019s own low). Signals from before it was switched on are left alone.'),
     ...(ratings ? s.kinds : []).filter((k) => k !== 'hero' && !ratings.setups.some((x) => x.kind === k && x.rating && 'ABCD'.indexOf(x.rating.grade) >= 0 && x.rating.grade <= s.minGrade)).map((k) => el('p', { class: 'note' }, `${KINDS[k]}: nothing will be traded, because no setup is rated ${s.minGrade} or better.`)),
     s.kinds.includes('hero') && el('p', { class: 'note' }, `Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account${s.both ? ', for both sides together. Both are sold when together they are worth 2.5 times what they cost (150% profit before charges), or at 15:15' : ''}. A bounce from an option\u2019s own low is bought alone, with a stop.`),
@@ -267,6 +267,7 @@ function drawSignals() {
     const line = (t, list) => [t, list.length ? list.map((x) => `${x.symbol} ${pct(x.price * 100, 1)}`).join(', ') : 'None'];
     out.push(el('h3', {}, `Share futures, ${isoDay(k.buildUp.date)}`), pairs([line('Price up, open interest up', k.buildUp.longBuild), line('Price down, open interest up', k.buildUp.shortBuild), line('Price up, open interest down', k.buildUp.shortCover), line('Price down, open interest down', k.buildUp.longUnwind)], 'kv wide'));
   }
+  if (k.noReports) out.push(el('p', { class: 'note' }, 'NSE does not give its daily figures of institutions and share futures to this network, so they are not shown.'));
   if (ratings) out.push(el('details', { open: Boolean(reading) }, el('summary', {}, 'Do these predict anything?'), el('ul', { class: 'ideas' }, ratings.ideas.map((i) => el('li', {}, el('b', {}, i.name), el('p', { class: 'note' }, `${i.found} ${i.use}`))))));
   fill($('signals-body'), out.length ? out : [el('p', { class: 'empty' }, 'Loading…')]);
 }

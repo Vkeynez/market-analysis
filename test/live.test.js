@@ -67,7 +67,7 @@ function desk(call, extra = {}) {
     last: 100, days: new Map(), series: new Map(), calls: {}, context: {}, fetched: new Map(), asks: 0, chain: { bid: 5, ask: 5.02, spot: 100, time: 0 },
     session: () => session(c.now, new Set(HOLIDAYS)), current: () => ({ date: D(24), live: true, closed: 1, ageMin: 1 }), currentFor: () => e.current(), priceOf: () => e.last,
     list: () => [call], quoteOption: () => e.chain, refreshChain: async () => { e.chain.time = c.now; }, ...extra };
-  const quote = { price: 100, time: c.now }, d = { c, e, quote, calls: 0 };
+  const quote = { price: 100, open: 100, time: c.now }, d = { c, e, quote, calls: 0 };
   d.paper = new Paper({ get: (k) => mem[k], set: async (k, v) => { mem[k] = v; } }, e, { now: () => c.now, quote: async (list) => { d.calls++; return Object.fromEntries(list.map((s) => [s, { ...quote }])); } });
   d.agent = (client) => { d.paper.s.settings = { ...d.paper.s.settings, on: true }; return new Agent({ engine: e, paper: d.paper, ratings: { setups: {} }, client, now: () => c.now }); };
   return d;
@@ -80,6 +80,12 @@ test('swing trades wait for a price from today', async () => {
   await a.run(); assert.equal(d.paper.s.positions.length, 0);
   d.quote.time = toMs(D(24), 558); await a.run(); assert.equal(d.paper.s.positions.length, 1);
   d.c.now += 40 * 60_000; assert.match((await d.paper.closeNow(d.paper.s.positions[0].id)).error, /No current price/);
+});
+test('a swing trade waits while its opening price is missing, and is not made a day late', async () => {
+  const d = desk({ ...swing, buyOn: D(24) }), a = d.agent(); d.quote.open = null;
+  await a.run(); assert.equal(d.paper.s.positions.length, 0); assert.deepEqual(d.paper.s.decided, []);
+  d.quote.open = 100; await a.run(); assert.equal(d.paper.s.positions.length, 1);
+  const late = desk({ ...swing, buyOn: D(23) }); assert.match((await late.paper.open({ ...swing, buyOn: D(23) }, {})).error, /earlier day/);
 });
 test('a new swing trade sets its stop and target from the price paid', async () => {
   const d = desk(swing); Object.assign(d.quote, { price: 93, open: 93.2 });

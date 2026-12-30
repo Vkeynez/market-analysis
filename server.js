@@ -18,8 +18,8 @@ import { ALL_SETUPS } from './lib/setups.js';
 import { recorder } from './lib/recorder.js';
 import { EXPIRY_SETUPS, PAIR_SETUPS, BOUNCE_SETUP } from './lib/expiry.js';
 import { CONTEXT_IDEAS } from './lib/playbook.js';
-import { giftNifty } from './lib/feeds.js';
-import { nextTradingDay, toMs, OPEN, CLOSE } from './lib/clock.js';
+import { giftNifty, nseShut, pool } from './lib/feeds.js';
+import { nextTradingDay, toMs, ist, OPEN, CLOSE } from './lib/clock.js';
 import { kiteQuotes, kiteName, kiteOption, kiteAll, withKite } from './lib/kite.js';
 
 const ROOT = fileURLToPath(new URL('.', import.meta.url));
@@ -46,15 +46,17 @@ const live = { on: Boolean(process.env.KITE_CLI), down: 0, time: 0, error: null 
 async function askYahoo(symbols) {
   try {
     const got = new Map((await provider.quotes(symbols)).map((q) => [q.symbol, q])), at = Date.now();
-    for (const s of symbols) base.set(s, { q: got.get(s) ?? base.get(s)?.q ?? null, at });
+    // Yahoo's plain prices have no company figures, so those from before are kept.
+    for (const s of symbols) { const q = got.get(s), was = base.get(s)?.q; base.set(s, { q: q ? (engine?.withHistory(q) ?? q) : was ?? null, at }); if (q && was) for (const k of ['pe', 'marketCap', 'dividendYield']) base.get(s).q[k] ??= was[k]; }
     Object.assign(yahoo, { time: at, error: null, down: 0, failed: 0 });
   } catch (e) { yahoo.error = explain(e); yahoo.down = Date.now() + Math.min(300_000, 15_000 * 2 ** yahoo.failed++); throw e; }
 }
 // Yahoo says its NSE prices are 15 minutes late, but they are often only seconds
 // behind. The newest trade among many busy shares shows how late they really are.
 function realDelay(list, open) {
-  const indian = (q) => /\.(NS|BO)$/.test(q.symbol) || kiteName(q.symbol), behind = Date.now() / 1000 - Math.max(0, ...list.filter(indian).map((q) => q.time ?? 0));
-  return open && behind < 90 ? list.map((q) => (indian(q) && q.delayMin ? { ...q, delayMin: 0 } : q)) : list;
+  const market = (q) => (/\.BO$/.test(q.symbol) || q.symbol === '^BSESN' ? 'BSE' : /\.NS$/.test(q.symbol) || kiteName(q.symbol) ? 'NSE' : null), newest = { BSE: 0, NSE: 0 };
+  for (const q of list) if (market(q)) newest[market(q)] = Math.max(newest[market(q)], q.time ?? 0);
+  return open ? list.map((q) => (q.delayMin && Date.now() / 1000 - newest[market(q)] < 90 ? { ...q, delayMin: 0 } : q)) : list;
 }
 // maxAge: how old an answer from Yahoo may be, in ms, when Kite is not used.
 async function quotes(symbols, maxAge = 2500) {
@@ -80,20 +82,36 @@ async function quotes(symbols, maxAge = 2500) {
     return keep(realDelay(symbols.map((s) => base.get(s)?.q).filter(Boolean), open));
   }
 }
-function keep(list) { for (const q of list) engine?.prices.set(q.symbol, q); paper?.touchShares(engine.prices); return list; }
+// Yahoo's plain prices lack the day's opening price. It is asked for by itself, for the
+// swing calls to be bought today, kept for the day, and after a failure not asked again for 30 seconds.
+const opens = new Map(); // symbol -> { date, open, at }
+async function findOpens(symbols) {
+  const { date, minutes } = engine.session(), known = (s) => { const x = opens.get(s); return x?.date === date && (x.open != null || Date.now() - x.at < 30_000); };
+  if (minutes < OPEN) return;
+  await pool([...new Set(symbols)].filter((s) => !known(s)), 4, async (s) => {
+    opens.set(s, { date, open: null, at: Date.now() });
+    const x = await provider.openOf(s); if (x?.date === date) opens.set(s, { date, open: x.open, at: Date.now() });
+  }).catch((e) => console.error('Opening prices:', explain(e)));
+}
+function withOpen(q) { const x = q.open == null && q.time ? opens.get(q.symbol) : null; return x?.open != null && x.date === ist(q.time * 1000).date ? { ...q, open: x.open } : q; }
+function keep(all) { const list = all.map(withOpen); for (const q of list) engine?.prices.set(q.symbol, q); paper?.touchShares(engine.prices); return list; }
 const heldShares = () => [...(paper?.s.positions ?? []).filter((p) => !p.option).map((p) => p.symbol), ...(sharing?.symbols() ?? [])];
 const hub = new QuoteHub({
   // Shares held in the paper account, and in those shared by others, are asked for in the same request.
   fetchQuotes: (symbols) => quotes([...new Set([...symbols, ...heldShares()])]),
-  pace: (world) => (engine?.session().state !== 'open' ? (world ? 15_000 : null) : live.on && live.down < Date.now() ? 1500 : 3000),
+  pace: (world) => (engine?.session().state !== 'open' ? (world ? 15_000 : null) : live.on && live.down < Date.now() ? 1500 : provider.plain() ? 6000 : 3000), // the plain prices take five times as many requests
   baseSymbols: [...provider.INDICES, ...provider.SECTORS, ...constituents].map((s) => s.symbol),
 });
 
 // ---- trading calls, paper account and the two agents ----
 const store = await openStore();
 const ratings = JSON.parse(await readFile(join(ROOT, 'data/ratings.json'), 'utf8'));
-engine = new Engine({ quotes: provider.quotes, fiveMinutes: provider.fiveMinutes, shares: constituents, universe: await provider.indexList(200), ratings, store, recorder: process.env.RENDER ? null : recorder(join(ROOT, 'data/options')) });
-paper = new Paper(store, engine, { quote: async (symbols) => Object.fromEntries((await quotes([...new Set(symbols)], 8000)).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }])) });
+engine = new Engine({ quotes: provider.quotes, openOf: provider.openOf, fiveMinutes: provider.fiveMinutes, shares: constituents, universe: await provider.indexList(200), ratings, store, recorder: process.env.RENDER ? null : recorder(join(ROOT, 'data/options')) });
+paper = new Paper(store, engine, { quote: async (symbols, toBuy = []) => {
+  const list = await quotes([...new Set(symbols)], 8000), lack = list.filter((q) => q.open == null && toBuy.includes(q.symbol) && ist(q.time * 1000).date === engine.session().date).map((q) => q.symbol);
+  if (lack.length) await findOpens(lack);
+  return Object.fromEntries(list.map(withOpen).map((q) => [q.symbol, { price: q.price, open: q.open, time: q.time * 1000 }]));
+} });
 const agent = await Agent.create({ engine, paper, ratings });
 const checker = new Checker({ engine, store, vix: async () => new Map((await provider.candles('^INDIAVIX', 'daily')).candles.map((c) => [new Date((c.time + 19800) * 1000).toISOString().slice(0, 10), c.close])) });
 paper.others = sharing = new Sharing({ dir: ROOT, store, paper, engine, hosted: Boolean(process.env.RENDER) });
@@ -130,7 +148,10 @@ if (kite.on) (async function follow() {
 // Shares with an open call are followed too, so their cards show the price now.
 (async function follow() {
   const list = engine.wanted();
-  if (!(Date.now() - kite.time < 5000) && list.length && engine.session().state === 'open' && Date.now() - engine.seen < 5 * MIN) await quotes(list).catch(() => {});
+  if (!(Date.now() - kite.time < 5000) && list.length && engine.session().state === 'open' && Date.now() - engine.seen < 5 * MIN) {
+    if (provider.plain()) await findOpens(engine.calls.swing.filter((c) => c.status === 'new' && !c.extra).map((c) => c.symbol));
+    await quotes(list).catch(() => {});
+  }
   setTimeout(follow, 60_000);
 })();
 (async function work() {
@@ -192,14 +213,15 @@ const api = {
 // Whether the Indian market is open, and where the data on the page comes from.
 function status() {
   const s = engine.session(), day = s.state === 'before' ? s.date : nextTradingDay(s.date, engine.holidays), at = (symbol) => engine.fetched.get(symbol) ?? null, p = engine.problems;
+  const newest = [...engine.chains.values()].filter((c) => c.symbol !== 'SENSEX').sort((a, b) => b.fetched - a.fetched)[0], swap = newest ? newest.from === 'Upstox' : nseShut();
   const chain = Math.max(0, ...[...engine.chains.values()].filter((c) => c.symbol !== 'SENSEX').map((c) => c.fetched)) || null, bad = (...names) => names.map((n) => p[n]).find(Boolean) ?? null;
   return {
     now: Date.now(), india: { state: s.state, holiday: !s.tradingDay && engine.holidays.has(s.date), known: engine.holidays.size > 0, closes: toMs(s.date, CLOSE), opens: toMs(day, OPEN) },
     sources: [
       { id: 'kite', name: 'Kite', on: live.on, time: live.time || null, error: live.on ? live.error : null, gives: 'Share and index prices, and options on expiry days' },
-      { id: 'yahoo', name: 'Yahoo Finance', on: true, time: yahoo.time || null, error: yahoo.error, gives: `${live.on && !live.error ? '' : 'Share and index prices, usually a few seconds late. '}Charts, daily history, company figures and world markets` },
-      { id: 'upstox', name: 'Upstox', on: true, time: at('NIFTY'), error: bad('Prices', 'Earlier prices'), gives: 'The 5-minute prices that the trading calls are worked out from' },
-      { id: 'nse', name: 'NSE', on: true, time: chain, error: bad('Option chain', 'Market reports'), gives: 'Option chain, institutions, holidays and GIFT Nifty' },
+      { id: 'yahoo', name: 'Yahoo Finance', on: true, time: yahoo.time || null, error: yahoo.error, gives: `${provider.plain() ? 'Yahoo gives this network fewer figures, so company figures such as P/E can be missing. ' : ''}${live.on && !live.error ? '' : 'Share and index prices, usually a few seconds late. '}Charts, daily history, company figures and world markets` },
+      { id: 'upstox', name: 'Upstox', on: true, time: at('NIFTY'), error: bad('Prices', 'Earlier prices'), gives: `The 5-minute prices that the trading calls are worked out from${swap ? ', and in place of NSE the option chain, expiry dates, lot sizes and holidays' : ''}` },
+      { id: 'nse', name: 'NSE', on: true, time: swap ? null : chain, error: swap ? 'NSE does not answer this network, so option prices come from Upstox. The daily figures of institutions and share futures, and GIFT Nifty, are not available here.' : bad('Option chain', 'Market reports'), gives: 'Option chain, institutions, holidays and GIFT Nifty' },
     ],
   };
 }

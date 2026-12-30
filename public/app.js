@@ -318,7 +318,7 @@ const COLS = [
 ];
 const VIEWS = [
   ['all', 'All', () => true],
-  ['strong', 'Above both averages', (q) => q.price > q.avg50 && q.price > q.avg200],
+  ['strong', 'Above both averages', (q) => q.avg50 && q.avg200 && q.price > q.avg50 && q.price > q.avg200],
   ['high', 'Near 52-week high', (q) => q.price >= q.high52 * 0.95],
   ['low', 'Near 52-week low', (q) => q.price <= q.low52 * 1.05],
   ['busy', 'Heavy volume', (q) => q.volume > q.avgVolume * 1.5 && q.avgVolume],
