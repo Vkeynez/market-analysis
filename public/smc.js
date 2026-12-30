@@ -65,7 +65,7 @@ export function startSmc({ card, chip, share, state }) {
     const ready = data?.kind === kind && data.loaded, list = ready ? data.calls.filter((c) => kind !== 'intraday' || c.setupId.includes('-hot:') === busy) : [];
     if (!ratings || !calls) { fill(body, [el('p', { class: 'empty' }, failed ? `${failed} Trying again.` : 'Loading…')]); return; }
     const late = data?.kind === kind && !data.loaded && data.current && kind === 'intraday' && data.session.state !== 'open';
-    const rules = concepts(ratings.setups), sides = rules.flatMap((c) => c.sides), rated = sides.filter((s) => s.rating && s.rating.grade !== '-'), made = rated.filter((s) => (kind === 'swing' ? s.rating.edge : s.rating.avg) > 0).length, steady = rated.filter((s) => 'AB'.includes(s.rating.grade)).length;
+    const rules = concepts(ratings.setups), sides = rules.flatMap((c) => c.sides), rated = sides.filter((s) => s.rating && s.rating.grade !== '-'), gain = (r) => (kind === 'swing' ? r.edge : r.avg) > 0, made = rated.filter((s) => gain(s.rating)).length, steady = rated.filter((s) => gain(s.rating) && gain(s.rating.first) && gain(s.rating.second)).length;
     const n = count(list), over = n.target + n.stop, day = data?.current && isoDay(data.current.date), when = kind === 'swing' ? 'last 5 days' : data?.current?.live ? 'today' : day;
     fill(body, [
       el('p', { class: 'lead' }, 'Each concept is an exact rule. Tap one to see how it works, its calls, and how it did on past prices.'),

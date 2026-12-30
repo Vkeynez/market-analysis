@@ -211,7 +211,7 @@ function drawAgent() {
       el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`)))),
       el('label', {}, el('input', { type: 'checkbox', checked: s.both, 'data-key': 'both', onchange: (e) => set({ both: e.target.checked }) }), ' Hero/zero: buy the opposite option too')),
     s.on && el('p', { class: 'note' }, 'It takes only new signals, up to 10 minutes old (5 for a bounce from an option\u2019s own low). Signals from before it was switched on are left alone.'),
-    ...(ratings ? s.kinds : []).filter((k) => k !== 'hero' && !ratings.setups.some((x) => x.kind === k && x.rating && 'ABCD'.indexOf(x.rating.grade) >= 0 && x.rating.grade <= s.minGrade)).map((k) => el('p', { class: 'note' }, `${KINDS[k]}: nothing will be traded, because no setup is rated ${s.minGrade} or better.`)),
+    ...(ratings ? s.kinds : []).filter((k) => k !== 'hero' && !ratings.setups.some((x) => x.kind === k && !x.id.startsWith('intraday:smc-') && x.rating && 'ABCD'.indexOf(x.rating.grade) >= 0 && x.rating.grade <= s.minGrade)).map((k) => el('p', { class: 'note' }, `${KINDS[k]}: nothing will be traded, because no setup ${k === 'intraday' ? 'it may use ' : ''}is rated ${s.minGrade} or better.`)),
     s.kinds.includes('hero') && el('p', { class: 'note' }, `Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account${s.both ? ', for both sides together. Both are sold when together they are worth 2.5 times what they cost (150% profit before charges), or at 15:15' : ''}. A bounce from an option\u2019s own low is bought alone, with a stop.`),
     said('settings')]);
   const live = calls?.session.state === 'open';
@@ -312,7 +312,7 @@ function drawTiles() {
   if (paper) tile('paper', { nav: paper.positions.length || '', big: rs(paper.equity, 0), pill: pill(paper.today), sub: paper.settings.on ? `Agent is on, trading ${paper.settings.kinds.map((k) => KINDS[k].toLowerCase()).join(', ')}` : 'Agent is off',
     art: { start: paper.start, points: [...paper.curve.slice(-40, -1).map((x) => x.equity), paper.equity].map((x) => Math.round(x / 50) * 50) },
     rows: paper.positions.slice(0, 4).map((p) => [p.option ? optionShort(p) : p.name, money(p.pnl), tone(p.pnl)]), more: paper.positions.length ? `${trades} open ${trades === 1 ? 'trade' : 'trades'} using ${rs(usedIn(paper.positions), 0)}, ${paper.closedCount} finished${friend ? `. ${friend.name} shared ${friend.open} open` : ''}` : `No open trades, ${paper.closedCount} finished${friend ? `. ${friend.name} shared ${friend.open} open` : ''}` });
-  if (ratings) { const n = (g) => ratings.setups.filter((s) => s.rating?.grade === g).length; tile('ratings', { big: `${n('A') + n('B')} of ${ratings.setups.length}`, sub: 'setups made money in testing', art: { counts: ['A', 'B', 'C', 'D'].map(n) }, more: `D means it lost money. ${n('D')} did.` }); }
+  if (ratings) { const n = (g) => ratings.setups.filter((s) => s.rating?.grade === g).length; tile('ratings', { big: `${n('A') + n('B')} of ${ratings.setups.length}`, sub: 'setups are rated A or B in testing', art: { counts: ['A', 'B', 'C', 'D'].map(n) }, more: `D means it lost money. ${n('D')} did.` }); }
   if (!calls) return;
   const { hero, options, intraday, swing, long } = calls.calls, good = (x) => x.filter((c) => !lost(c)), open = (x) => x.filter((c) => ['open', 'new'].includes(c.status));
   const wait = calls.loaded.day ? null : { sub: 'Loading prices…' };

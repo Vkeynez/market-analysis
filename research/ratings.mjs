@@ -11,9 +11,9 @@ import { optionTrades, result, testDay, testOptions, testSwing, testLong, testEx
 const [dir, ...only] = process.argv.slice(2);
 const parts = only.length ? only : ['day', 'options', 'swing', 'long', 'hero', 'expiry'];
 const out = new URL('../data/ratings.json', import.meta.url);
-const intraday = (folder = 'm5') => {
+const intraday = (...folders) => {
   const by = new Map();
-  for (const f of fs.existsSync(`${dir}/${folder}`) ? fs.readdirSync(`${dir}/${folder}`).sort() : []) {
+  for (const folder of folders.length ? folders : ['m5']) for (const f of fs.existsSync(`${dir}/${folder}`) ? fs.readdirSync(`${dir}/${folder}`).sort() : []) {
     const s = f.replace(/_\d+\.json$/, '');
     by.set(s, [...(by.get(s) ?? []), ...JSON.parse(fs.readFileSync(`${dir}/${folder}/${f}`)).data.candles]);
   }
@@ -21,15 +21,20 @@ const intraday = (folder = 'm5') => {
 };
 const daily = () => JSON.parse(zlib.gunzipSync(fs.readFileSync(`${dir}/panel.json.gz`)));
 // NIFTY and BANK NIFTY with their option contracts, and India VIX by date.
-const indices = (folder) => {
-  const m = intraday(folder), r = JSON.parse(fs.readFileSync(`${dir}/INDIAVIX.json`)).chart.result[0];
+const indices = (...folders) => {
+  const m = intraday(...folders), r = JSON.parse(fs.readFileSync(`${dir}/INDIAVIX.json`)).chart.result[0];
   const vix = new Map(r.timestamp.map((t, i) => [new Date((t + 19800) * 1000).toISOString().slice(0, 10), r.indicators.quote[0].close[i]]));
   return [[{ days: m.get('NIFTY'), step: 50, lot: 65, monthly: false, ivScale: 1 }, { days: m.get('BANKNIFTY'), step: 100, lot: 30, monthly: true, ivScale: 1.15 }], vix];
 };
 const run = {
   // m5b/ holds the other shares of the NIFTY 200, for the rules on busy shares.
   day: () => { const m = intraday(), nifty = m.get('NIFTY'); m.delete('NIFTY'); m.delete('BANKNIFTY'); return testDay(m, nifty, intraday('m5b')); },
-  options: () => testOptions(...indices()),
+  // m5old/ holds 2022 and 2023, from `download.mjs older`. Without it the ratings would
+  // quietly go back to fewer years, so it must be there.
+  options: () => {
+    if (!fs.existsSync(`${dir}/m5old`)) throw new Error('m5old/ is missing. Run: node research/download.mjs <data folder> older');
+    return testOptions(...indices('m5old', 'm5'));
+  },
   patterns: async () => {
     const all = [...INDEX_SETUPS, ...PATTERN_SETUPS], [before, since] = [await optionTrades(...indices('m5old'), all), await optionTrades(...indices(), all)];
     const show = (x) => (x.trades ? `${String(x.trades).padStart(5)} trades ${(x.win * 100).toFixed(1)}% won, average ${(x.avg * 100).toFixed(2)}%` : 'no trades').padEnd(42);
