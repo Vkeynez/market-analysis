@@ -112,7 +112,7 @@ test('a private tag stays private when trades are shared', async (t) => {
 });
 test('the agent asks others once, before Claude, and takes the next call when the best one is taken', async () => {
   const mem = {}, c = { now: NOW }, engine = { session: () => ({ state: 'open', date: '2026-12-29', minutes: 660 }), current: () => ({ live: true, ageMin: 1, closed: 21 }), list: () => [call({ grade: 'B' }), call({ id: 'down', side: -1, stop: 102, target: 96, grade: 'C' })] };
-  const paper = new Paper({ get: (k) => mem[k], set: async (k, v) => { mem[k] = v; } }, engine, { now: () => c.now }); paper.s.settings.on = true; paper.mark = async () => {}; paper.prices = async (l) => new Map(l.map((x) => [x.id, { price: 100, time: NOW }]));
+  const paper = new Paper({ get: (k) => mem[k], set: async (k, v) => { mem[k] = v; } }, engine, { now: () => c.now }); Object.assign(paper.s.settings, { on: true, claude: true }); paper.mark = async () => {}; paper.prices = async (l) => new Map(l.map((x) => [x.id, { price: 100, time: NOW }]));
   let asked = 0, checks = 0, unsure = 'Could not check'; const opened = []; paper.others = { done: 1, fresh: async () => { checks++; return unsure; }, taken: (x) => (x.side > 0 ? 'Ravi already has this trade.' : null) };
   const agent = new Agent({ engine, paper, ratings: { setups: {} }, now: () => c.now, client: {} }); agent.askClaude = async (l) => { asked++; return l.map((x) => ({ call: x, take: true, by: 'claude', reason: '' })); };
   paper.open = async (x) => { opened.push(x.id); return { ok: true }; };

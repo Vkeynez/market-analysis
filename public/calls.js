@@ -199,7 +199,7 @@ function drawAgent() {
   const s = paper.settings, set = (x) => act('settings', '/api/paper/settings', x);
   const on = $('agent-on'); on.textContent = s.on ? 'Turn off' : 'Turn on'; on.setAttribute('aria-pressed', s.on); on.disabled = busy.has('settings');
   const total = paper.equity - paper.start;
-  const who = paper.mode === 'claude' ? 'Claude decides which calls to take and gives its reason.' : 'It takes every call that meets your settings. Add an Anthropic API key on the server to have Claude choose.';
+  const who = paper.mode === 'claude' ? 'Claude decides which calls to take and gives its reason.' : `It takes every call that meets your settings${paper.hasClaude ? ', without asking Claude.' : '. Add an Anthropic API key on the server to have Claude choose.'}`;
   fill(PARTS[0], [
     el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who} ${paper.storeError ? '' : paper.saved === 'database' ? 'Trades are saved in your cloud database.' : paper.shared?.hosted ? '' : 'Trades are saved in a file on this computer.'}`),
     paper.shared?.hosted && !paper.storeError && paper.saved !== 'database' && el('p', { class: 'say', role: 'alert' }, el('b', {}, 'No database is connected. '), 'Your trades are lost and the agent is switched off each time Render restarts or goes to sleep. Add DATABASE_URL in Render, under Environment.'),
@@ -211,7 +211,8 @@ function drawAgent() {
     el('div', { class: 'set' }, el('fieldset', {}, el('legend', {}, 'Trades'), Object.entries(KINDS).map(([k, t]) => el('label', {}, el('input', { type: 'checkbox', checked: s.kinds.includes(k), 'data-key': `k${k}`, onchange: (e) => set({ kinds: e.target.checked ? [...s.kinds, k] : s.kinds.filter((x) => x !== k) }) }), ` ${t}`))),
       el('label', {}, 'Lowest rating to trade', el('select', { 'data-key': 'grade', onchange: (e) => set({ minGrade: e.target.value }) }, ['A', 'B', 'C', 'D'].map((g) => el('option', { value: g, selected: g === s.minGrade }, g === 'D' ? 'D (lost in testing)' : g)))),
       el('label', {}, 'Risk per trade', el('select', { 'data-key': 'risk', onchange: (e) => set({ riskPct: Number(e.target.value) }) }, [0.25, 0.5, 1, 2].map((g) => el('option', { value: g, selected: g === s.riskPct }, `${g}%`)))),
-      el('label', {}, el('input', { type: 'checkbox', checked: s.both, 'data-key': 'both', onchange: (e) => set({ both: e.target.checked }) }), ' Hero/zero: buy the opposite option too')),
+      el('label', {}, el('input', { type: 'checkbox', checked: s.both, 'data-key': 'both', onchange: (e) => set({ both: e.target.checked }) }), ' Hero/zero: buy the opposite option too'),
+      paper.hasClaude && el('label', {}, el('input', { type: 'checkbox', checked: s.claude, 'data-key': 'claude', onchange: (e) => set({ claude: e.target.checked }) }), ' Let Claude turn calls down')),
     s.on && el('p', { class: 'note' }, 'It takes only new signals, up to 10 minutes old (5 for a bounce from an option\u2019s own low). Signals from before it was switched on are left alone.'),
     ...(ratings ? s.kinds : []).filter((k) => k !== 'hero' && !ratings.setups.some((x) => x.kind === k && !x.id.startsWith('intraday:smc-') && x.rating && 'ABCD'.indexOf(x.rating.grade) >= 0 && x.rating.grade <= s.minGrade)).map((k) => el('p', { class: 'note' }, `${KINDS[k]}: nothing will be traded, because no setup ${k === 'intraday' ? 'it may use ' : ''}is rated ${s.minGrade} or better.`)),
     s.kinds.includes('hero') && el('p', { class: 'note' }, `Hero/zero trades ignore the lowest rating. Each uses at most 1% of the account${s.both ? ', for both sides together. Both are sold when together they are worth 2.5 times what they cost (150% profit before charges), or at 15:15' : ''}. A bounce from an option\u2019s own low is bought alone, with a stop.`),
@@ -241,11 +242,12 @@ function drawAgent() {
 }
 
 // What became of one call in the paper account, or null when nothing is known.
+const taker = (p) => (p.by === 'you' ? 'Taken by you' : p.by ? 'Taken by the agent' : 'Taken');
 function fate(c) {
   const open = paper?.positions.filter((p) => p.callId === c.id) ?? [];
-  if (open.length) return [el('b', {}, 'Taken'), ` with ${rs(usedIn(open), 0)}, and still open.`];
+  if (open.length) return [el('b', {}, taker(open[0])), ` with ${rs(usedIn(open), 0)}, and still open.`];
   const done = paper?.closed.filter((p) => p.callId === c.id) ?? [], made = done.reduce((t, p) => t + p.pnl, 0);
-  if (done.length) return [el('b', {}, 'Taken'), ` with ${rs(usedIn(done), 0)}, and finished: `, el('b', { class: tone(made) }, money(made)), `. ${done[0].why}.`];
+  if (done.length) return [el('b', {}, taker(done[0])), ` with ${rs(usedIn(done), 0)}, and finished: `, el('b', { class: tone(made) }, money(made)), `. ${done[0].why}.`];
   return paper?.reasons?.[c.id] ? [el('b', {}, 'Not taken. '), paper.reasons[c.id]] : null;
 }
 function drawOptionCalls() {

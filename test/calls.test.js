@@ -130,10 +130,10 @@ test('paper trades: size, one per call, costs, and limits', async () => {
 });
 test('settings take only known values', async () => {
   const { paper } = desk(); await paper.settings({ on: 'yes', kinds: ['swing', 'bad'], minGrade: 'Z', riskPct: 50, cash: 1e9 });
-  assert.deepEqual(paper.s.settings, { on: false, kinds: ['swing'], minGrade: 'C', riskPct: 0.5, both: true }); assert.equal(paper.s.cash, START);
+  assert.deepEqual(paper.s.settings, { on: false, kinds: ['swing'], minGrade: 'C', riskPct: 0.5, both: true, claude: false }); assert.equal(paper.s.cash, START);
 });
 test('the agent follows the rating limit, and Claude can only take or skip', async () => {
-  const run = async (d, client) => { d.paper.s.settings = { ...d.paper.s.settings, on: true, kinds: ['intraday'] }; const a = new Agent({ engine: d.engine, paper: d.paper, ratings, client, now: () => toMs('2026-12-24', 600) }); await a.run(); return d.paper.s; };
+  const run = async (d, client) => { d.paper.s.settings = { ...d.paper.s.settings, on: true, claude: d.claude ?? true, kinds: ['intraday'] }; const a = new Agent({ engine: d.engine, paper: d.paper, ratings, client, now: () => toMs('2026-12-24', 600) }); await a.run(); return d.paper.s; };
   assert.equal((await run(desk())).positions.length, 1);
   assert.equal((await run(desk({ grade: 'D' }))).positions.length, 0);
   const reply = (x, stop = 'end_turn') => ({ beta: { messages: { parse: async (q) => { assert.equal(q.output_config.effort, 'medium'); return { stop_reason: stop, parsed_output: x }; } } } });
@@ -141,6 +141,9 @@ test('the agent follows the rating limit, and Claude can only take or skip', asy
   assert.equal(took.positions[0].qty, 999); assert.equal(took.positions[0].reason, 'Good record');
   assert.equal((await run(desk(), reply({ decisions: [{ call: 7, take: true, reason: '' }] }))).positions.length, 0);
   assert.equal((await run(desk(), reply(null, 'refusal'))).positions.length, 0);
+  // Unless that setting is ticked, Claude is not asked at all.
+  const free = { ...desk(), claude: false }, alone = await run(free, { beta: { messages: { parse: async () => assert.fail('Claude was asked') } } });
+  assert.equal(alone.positions.length, 1); assert.equal(alone.positions[0].by, 'rules');
 });
 test('five-minute prices are placed by time of day', () => {
   const [d] = toDays([['2026-12-23T09:20:00+05:30', 2, 2, 2, 2, 5], ['2026-12-23T09:15:00+05:30', 1, 1, 1, 1, 5], ['2026-12-23T15:35:00+05:30', 9, 9, 9, 9, 9]]);

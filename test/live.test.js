@@ -69,7 +69,7 @@ function desk(call, extra = {}) {
     list: () => [call], quoteOption: () => e.chain, refreshChain: async () => { e.chain.time = c.now; }, ...extra };
   const quote = { price: 100, open: 100, time: c.now }, d = { c, e, quote, calls: 0 };
   d.paper = new Paper({ get: (k) => mem[k], set: async (k, v) => { mem[k] = v; } }, e, { now: () => c.now, quote: async (list) => { d.calls++; return Object.fromEntries(list.map((s) => [s, { ...quote }])); } });
-  d.agent = (client) => { d.paper.s.settings = { ...d.paper.s.settings, on: true }; return new Agent({ engine: e, paper: d.paper, ratings: { setups: {} }, client, now: () => c.now }); };
+  d.agent = (client) => { d.paper.s.settings = { ...d.paper.s.settings, on: true, claude: Boolean(client) }; return new Agent({ engine: e, paper: d.paper, ratings: { setups: {} }, client, now: () => c.now }); };
   return d;
 }
 const swing = { id: 's', kind: 'swing', setupId: 'x', setup: 'X', grade: 'B', symbol: 'AAA.NS', name: 'AAA', side: 1, sideName: 'Buy', date: D(23), entry: 100, stop: 95, target: 110, status: 'new' };

@@ -110,7 +110,7 @@ running copies of the app must not share one database: each would overwrite the 
 | Setting | Effect |
 |---|---|
 | `DATABASE_URL` | Keeps the paper account in Postgres (Neon). Otherwise `data/state.json`. A new database starts with a copy of that file |
-| `ANTHROPIC_API_KEY` | Claude picks which calls to take and gives reasons (paid, at most 40 requests a day) |
+| `ANTHROPIC_API_KEY` | Lets you tick "Let Claude turn calls down" in the agent's settings. Claude then picks which calls to take and gives reasons (paid, at most 40 requests a day) |
 | `KITE_CLI` | Path to Zerodha's `kite` program, for live prices. Run `kite auth login` first, each morning |
 
 With `KITE_CLI` set, share and index prices come from Kite about every second, and Yahoo only fills in what Kite
