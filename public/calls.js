@@ -201,7 +201,9 @@ function drawAgent() {
   const total = paper.equity - paper.start;
   const who = paper.mode === 'claude' ? 'Claude decides which calls to take and gives its reason.' : 'It takes every call that meets your settings. Add an Anthropic API key on the server to have Claude choose.';
   fill(PARTS[0], [
-    el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who} ${paper.storeError ? '' : paper.saved === 'database' ? 'Trades are saved in your cloud database.' : 'Trades are saved in a file on this computer.'}`),
+    el('p', {}, s.on ? el('b', {}, 'On. ') : el('b', {}, 'Off. '), `It trades practice money only, during market hours. ${who} ${paper.storeError ? '' : paper.saved === 'database' ? 'Trades are saved in your cloud database.' : paper.shared?.hosted ? '' : 'Trades are saved in a file on this computer.'}`),
+    paper.shared?.hosted && !paper.storeError && paper.saved !== 'database' && el('p', { class: 'say', role: 'alert' }, el('b', {}, 'No database is connected. '), 'Your trades are lost and the agent is switched off each time Render restarts or goes to sleep. Add DATABASE_URL in Render, under Environment.'),
+    paper.shared?.hosted && el('p', { class: 'note' }, s.on ? 'Open this page once each trading day, around 09:10. The app then stays awake until the market closes, so you can close the page.' : 'While the agent is off, the app goes to sleep 15 minutes after you close the page.'),
     paper.storeError && el('p', { class: 'say', role: 'alert' }, el('b', {}, 'The account is not being saved. '), paper.storeError[0].toUpperCase() + paper.storeError.slice(1)),
     pairs([['Account value', rs(paper.equity, 0)], ['Since ' + isoDay(paper.since), el('span', { class: tone(total) }, `${money(total)} (${pct((total / paper.start) * 100)})`)], ['Today', el('span', { class: tone(paper.today) }, money(paper.today))], ['Money in open trades', rs(usedIn(paper.positions), 0)], ['Cash left', rs(paper.cash, 0)], ['Finished trades', paper.closedCount ? `${paper.closedCount}, ${paper.wins} made money` : 'None yet']], 'kv two')]);
   // Refilling would close a menu the user has open.

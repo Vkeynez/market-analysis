@@ -182,10 +182,11 @@ Everyone who signs in uses the same paper account. Do not run a second copy on t
 updates itself after each push to the branch, reads the trades shared on GitHub, and cannot share there. It has no Kite.
 
 Render's 750 free hours a month are shared by every free service in a workspace, and all
-of them stop when the hours run out. Do not add a keep-awake ping to this app in a
-workspace that already runs an always-on service. The free service sleeps after 15
-minutes without visitors and takes about a minute to wake.
-The agents stop while it sleeps, so keep the page open while the paper agent has day trades.
+of them stop when the hours run out. The free service sleeps after 15 minutes without
+visitors, takes about a minute to wake, and the agents stop while it sleeps. So while the
+paper agent is on, or a day trade is open, the app visits its own address every ten minutes
+from 09:00 to 15:50 on trading days (`lib/awake.js`). That uses about 150 hours a month, which
+does not fit next to an always-on service. Somebody has to open the page once in the morning to wake it.
 
 Keep it private: the price sources are for personal use.
 

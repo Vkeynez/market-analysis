@@ -11,6 +11,7 @@ import { createAuth, loginPage } from './lib/auth.js';
 import { Engine, liveKey } from './lib/engine.js';
 import { Paper } from './lib/paper.js';
 import { Agent } from './lib/agent.js';
+import { stayAwake } from './lib/awake.js';
 import { Checker } from './lib/checker.js';
 import { openStore } from './lib/store.js';
 import { Sharing } from './lib/share.js';
@@ -118,6 +119,7 @@ paper.others = sharing = new Sharing({ dir: ROOT, store, paper, engine, hosted: 
 sharing.setup(); // notes which version of the code is running
 engine.held = () => paper.s.positions;
 engine.start();
+stayAwake({ url: process.env.RENDER_EXTERNAL_URL, engine, paper });
 // With Kite signed in, one request a second brings the prices of everything on the
 // page and in the account. A new signal or a reached exit is acted on at once.
 if (kite.on) (async function follow() {
