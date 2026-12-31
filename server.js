@@ -236,6 +236,7 @@ const actions = {
   },
   '/api/paper/close': async (b) => done(await paper.closeNow(String(b.id))),
   '/api/paper/reset': async () => done(await paper.reset()),
+  '/api/usage/balance': async (b) => { const r = agent.setBalance(b.amount); if (r.ok) await r.saved; return done(r); },
   '/api/share': async (b) => { const r = await sharing.push(b.name); if (r.ok) await sharing.sync(0); return done(r); },
   '/api/ratings/check': async () => { checker.run(); return checker.view(); },
 };
@@ -293,7 +294,7 @@ function sendLogin(res, status, message) {
   res.end(loginPage(message));
 }
 
-createServer(async (req, res) => {
+const web = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'");
   try {
@@ -326,7 +327,11 @@ createServer(async (req, res) => {
     console.error(req.url, explain(e));
     sendJson(res, 502, { error: 'The data source did not answer. Try again in a minute.' });
   }
-}).listen(PORT, HOST, () => {
+});
+// Render's proxy keeps its connections to the app open. By default Node closes them after
+// 5 seconds, and a request sent at that moment ends in a 502 error.
+web.keepAliveTimeout = 120_000; web.headersTimeout = 125_000;
+web.listen(PORT, HOST, () => {
   console.log(`Market analysis: http://${['0.0.0.0', '::'].includes(HOST) ? 'localhost' : HOST}:${PORT}`);
   if (LOCAL || process.env.RENDER) return;
   for (const a of Object.values(networkInterfaces()).flat()) if (a.family === 'IPv4' && !a.internal) console.log(`On a phone on the same Wi-Fi: http://${a.address}:${PORT}`);

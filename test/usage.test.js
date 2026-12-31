@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { measure, count, usageView } from '../lib/usage.js';
+import { measure, count, setBalance, usageView } from '../lib/usage.js';
 import { Agent } from '../lib/agent.js';
 import { toMs } from '../lib/clock.js';
 
@@ -34,4 +34,14 @@ test('the agent counts every request to Claude, also one that fails', async () =
   await assert.rejects(agent(async () => ({ model: 'claude-opus-5-6', usage, stop_reason: 'refusal' })).askClaude([call]), /No usable answer/);
   await assert.rejects(agent(async () => { throw new Error('529'); }).askClaude([call]), /529/);
   assert.deepEqual([a.usage.today.n, a.usage.today.unknown], [3, 1]); near(a.usage.today.cost, 0.012);
+});
+test('the credits you enter go down by what is spent after that', async () => {
+  const s = mem(), at = toMs('2026-12-31', 600), r = { model: 'claude-opus-5-6', usage: { input_tokens: 10_000, output_tokens: 1000 } };
+  assert.equal(usageView(s, at, null, 40).balance, null);
+  await count(s, at, r); const set = setBalance(s, at + 1, 4.87); assert.equal(set.ok, true); await set.saved;
+  near(usageView(s, at, null, 40).balance.left, 4.87); await count(s, at + 2, r); near(usageView(s, at, null, 40).balance.left, 4.81);
+  assert.equal(usageView(s, at, null, 40).total.n, 2); // entering credits does not touch the counts
+  await setBalance(s, at + 3, 0.01).saved; await count(s, at + 4, r); assert.equal(usageView(s, at, null, 40).balance.left, 0);
+  for (const bad of [null, undefined, '5', NaN, -1, 1e9, {}]) assert.equal(setBalance(s, at, bad).ok, false);
+  assert.equal(setBalance({ ...s, broken: true }, at, 5).ok, false);
 });

@@ -195,21 +195,37 @@ function drawShare() {
 }
 const holder = (c) => paper?.shared?.people.find((x) => [...x.positions, ...x.closed].some((p) => p.callId === c.id));
 // What asking Claude used and cost. The prices are in dollars, as on the bill.
-const usd = (v) => (v > 0 && v < 0.01 ? 'under $0.01' : `$${num(v, 2)}`);
+// Four decimals, because one request costs only a few cents.
+const usd = (v) => `$${num(v, 4)}`;
+// One box for good, so a redraw cannot move the cursor while a number is typed.
+const creditBox = el('input', { type: 'text', inputmode: 'decimal', maxlength: 12, autocomplete: 'off', placeholder: '4.87', 'data-key': 'credit-box', onkeydown: (e) => { if (e.key === 'Enter') saveCredit(); } });
+async function saveCredit() {
+  const typed = creditBox.value.replace(/[$,\s]/g, '');
+  await act('credit', '/api/usage/balance', { amount: /^\d+(\.\d*)?$|^\.\d+$/.test(typed) ? Number(typed) : null });
+  if (message?.key !== 'credit') { creditBox.value = ''; expanded.delete('credit'); draw(); }
+}
+const billing = (text) => el('a', { href: 'https://platform.claude.com/spending/billing', target: '_blank', rel: 'noopener' }, text);
 function drawUsage() {
   const u = paper.usage;
   if (!u || !(paper.hasClaude || u.total.n)) return fill(PARTS[7], []);
   const some = (n) => `${n} request${n === 1 ? '' : 's'}`, row = (x) => `${x.cost ? 'about ' : ''}${usd(x.cost)}, for ${some(x.n)}`;
+  const b = u.balance, asking = !b || expanded.has('credit'), typing = document.activeElement === creditBox && [creditBox.selectionStart, creditBox.selectionEnd];
   fill(PARTS[7], [
     el('h3', {}, 'Claude API usage'),
+    b && pairs([['Credits left', el('b', {}, `about ${usd(b.left)}`)], ['You entered', `$${num(b.amount, 2)} on ${dayOf(b.time)}, ${time(b.time)}`]], 'kv two'),
+    b && !asking && el('button', { type: 'button', class: 'more', 'data-key': 'credit-edit', onclick: () => { expanded.add('credit'); drawUsage(); creditBox.focus(); } }, 'Change the credits'),
+    asking && el('p', { class: 'note' }, 'Anthropic does not let an app read your credits. Copy the balance from ', billing('the Billing page'), ' and enter it here. The app then takes off what it spends.'),
+    asking && el('div', { class: 'share-form' }, el('label', {}, 'Credits left, in dollars', creditBox), el('button', { type: 'button', class: 'act go', 'data-key': 'credit', disabled: busy.has('credit'), onclick: saveCredit }, busy.has('credit') ? 'Saving\u2026' : 'Save')),
+    said('credit'),
     el('p', { class: 'note' }, paper.mode === 'claude' ? 'Claude is asked when there are new calls to decide on.' : 'Claude is not being asked now, so nothing is being added. Tick \u201cLet Claude turn calls down\u201d to ask it.'),
     pairs([['Requests today', `${u.today.n + u.uncounted} of ${u.limit} allowed`], ['Cost today', row(u.today)], ['Cost this month', row(u.month)],
       ...(u.since ? [[`Cost since ${dayOf(u.since)}`, row(u.total)], ['Tokens sent', num(u.total.input, 0)], ['Tokens written by Claude', num(u.total.output, 0)]] : []),
       ...(u.last ? [['Last answer', `${dayOf(u.last.time)}, ${time(u.last.time)}, ${u.last.cost == null ? 'cost not known' : `about ${usd(u.last.cost)}`}`]] : [])], 'kv two'),
     u.uncounted > 0 && el('p', { class: 'note' }, `The cost leaves out ${some(u.uncounted)} made today before the app began to count.`),
     u.total.unknown > 0 && el('p', { class: 'note' }, `The cost leaves out ${some(u.total.unknown)} with no answer or no known price.`),
-    el('p', { class: 'note' }, 'Worked out from Anthropic\u2019s list prices, for this app only. ', el('a', { href: 'https://platform.claude.com/spending/billing', target: '_blank', rel: 'noopener' }, 'See your real bill and credit left')),
+    el('p', { class: 'note' }, 'Worked out from Anthropic\u2019s list prices, for this app only. ', 'Other uses of the same key and new credits are not seen here. ', billing('See your real bill')),
   ]);
+  if (typing) { creditBox.focus({ preventScroll: true }); creditBox.setSelectionRange(...typing); }
 }
 function drawAgent() {
   if (!paper) return;
