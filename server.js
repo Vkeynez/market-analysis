@@ -163,7 +163,7 @@ if (kite.on) (async function follow() {
   if (checker.due()) checker.run();
   setTimeout(work, 10_000);
 })();
-const paperView = () => ({ ...paper.view(), mode: agent.mode, hasClaude: Boolean(agent.client), kite: { on: kite.on, error: kite.error, live: Date.now() - kite.time < 15_000 }, now: Date.now(), reasons: agent.reasons(), shared: sharing.view() });
+const paperView = () => ({ ...paper.view(), mode: agent.mode, hasClaude: Boolean(agent.client), usage: agent.usage, kite: { on: kite.on, error: kite.error, live: Date.now() - kite.time < 15_000 }, now: Date.now(), reasons: agent.reasons(), shared: sharing.view() });
 
 // Shares one upstream request between callers and keeps the answer for ttl.
 const cache = new Map();

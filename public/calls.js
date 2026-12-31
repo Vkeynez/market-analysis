@@ -156,7 +156,7 @@ const secs = (ms) => new Date(ms).toLocaleTimeString('en-IN', { timeZone: 'Asia/
 const feedNote = () => { const has = (x) => paper.positions.some((p) => Boolean(p.option) === x); return paper.kite?.live ? 'Prices are live from Kite, about every second.' : [has(false) && 'Shares: from Yahoo, every 3 seconds.', has(true) && 'Options: 1 to 2 minutes old, because free sources publish them once a minute.'].filter(Boolean).join(' '); };
 const signIn = () => paper.kite?.on && paper.kite.error && calls?.session.state === 'open' && el('p', { class: 'warn' }, /session|login|sign/i.test(paper.kite.error) ? ['Your Kite sign-in has expired; it ends every morning. For live prices, run ', el('code', {}, 'kite auth login'), ' in a new terminal window. No restart is needed.'] : `Kite is not giving prices: ${paper.kite.error}`);
 // Each part is filled on its own, so the settings can stay still while prices move.
-const PARTS = ['account', 'settings', 'open', 'share', 'today', 'done', 'log'].map((k) => el('div', { class: `part-${k}` })); $('agent-body').append(...PARTS);
+const PARTS = ['account', 'settings', 'open', 'share', 'today', 'done', 'log', 'claude'].map((k) => el('div', { class: `part-${k}` })); $('agent-body').append(...PARTS); PARTS[1].after(PARTS[7]);
 const shownAt = new Map();
 const KINDS = { intraday: 'Intraday', options: 'Options', hero: 'Hero/zero', swing: 'Swing', long: 'Long term' };
 let paperFailed = false;
@@ -194,6 +194,23 @@ function drawShare() {
     !shut && p.closed.length > 3 && el('button', { type: 'button', class: 'more', 'data-key': `all ${p.id}`, onclick: () => { all ? expanded.delete(`all ${p.id}`) : expanded.add(`all ${p.id}`); drawAgent(); } }, all ? 'Show less' : 'Show more')); }));
 }
 const holder = (c) => paper?.shared?.people.find((x) => [...x.positions, ...x.closed].some((p) => p.callId === c.id));
+// What asking Claude used and cost. The prices are in dollars, as on the bill.
+const usd = (v) => (v > 0 && v < 0.01 ? 'under $0.01' : `$${num(v, 2)}`);
+function drawUsage() {
+  const u = paper.usage;
+  if (!u || !(paper.hasClaude || u.total.n)) return fill(PARTS[7], []);
+  const some = (n) => `${n} request${n === 1 ? '' : 's'}`, row = (x) => `${x.cost ? 'about ' : ''}${usd(x.cost)}, for ${some(x.n)}`;
+  fill(PARTS[7], [
+    el('h3', {}, 'Claude API usage'),
+    el('p', { class: 'note' }, paper.mode === 'claude' ? 'Claude is asked when there are new calls to decide on.' : 'Claude is not being asked now, so nothing is being added. Tick \u201cLet Claude turn calls down\u201d to ask it.'),
+    pairs([['Requests today', `${u.today.n + u.uncounted} of ${u.limit} allowed`], ['Cost today', row(u.today)], ['Cost this month', row(u.month)],
+      ...(u.since ? [[`Cost since ${dayOf(u.since)}`, row(u.total)], ['Tokens sent', num(u.total.input, 0)], ['Tokens written by Claude', num(u.total.output, 0)]] : []),
+      ...(u.last ? [['Last answer', `${dayOf(u.last.time)}, ${time(u.last.time)}, ${u.last.cost == null ? 'cost not known' : `about ${usd(u.last.cost)}`}`]] : [])], 'kv two'),
+    u.uncounted > 0 && el('p', { class: 'note' }, `The cost leaves out ${some(u.uncounted)} made today before the app began to count.`),
+    u.total.unknown > 0 && el('p', { class: 'note' }, `The cost leaves out ${some(u.total.unknown)} with no answer or no known price.`),
+    el('p', { class: 'note' }, 'Worked out from Anthropic\u2019s list prices, for this app only. ', el('a', { href: 'https://platform.claude.com/spending/billing', target: '_blank', rel: 'noopener' }, 'See your real bill and credit left')),
+  ]);
+}
 function drawAgent() {
   if (!paper) return;
   const s = paper.settings, set = (x) => act('settings', '/api/paper/settings', x);
@@ -224,6 +241,7 @@ function drawAgent() {
     paper.positions.length ? el('ul', { class: 'pos' }, paper.positions.map((p) => el('li', {}, el('div', {}, ...openLines(p), twinOf(p) && el('p', { class: 'note' }, `Both sides together: ${rs(usedIn([p, twinOf(p)]), 0)} used. They are worth ${rs(p.last + twinOf(p).last)} now, and are sold at ${rs(p.pairAt)}.`), said(p.id)), el('b', { class: `${tone(p.pnl)} ${moved(p)}` }, result(p)), calls?.session.state === 'open' && el('button', { type: 'button', class: 'act', 'data-key': `c${p.id}`, disabled: busy.has(p.id), onclick: () => act(p.id, '/api/paper/close', { id: p.id }) }, twinOf(p) ? 'Close both' : 'Close')))) : el('p', { class: 'empty' }, 'No open trades.'),
   ]);
   drawShare();
+  drawUsage();
   drawOptionCalls();
   const ended = expanded.has('done') ? paper.closed : paper.closed.slice(0, 6);
   fill(PARTS[5], [
